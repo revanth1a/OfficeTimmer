@@ -1,0 +1,91 @@
+package com.example.officetimer;
+
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+/** Saved data (current In time and the last 7 days) and the 6-hour alarm. */
+class Store {
+    static final long SIX_HOURS = 6 * 60 * 60 * 1000L;
+
+    static SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences("office", Context.MODE_PRIVATE);
+    }
+
+    static long inTime(Context c) { return prefs(c).getLong("in", 0); }
+
+    static String day(long t) {
+        return new SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(new Date(t));
+    }
+
+    /** Each entry is {in, out}; out is 0 when logout was not recorded. */
+    static List<long[]> history(Context c) {
+        Calendar cut = Calendar.getInstance();
+        cut.add(Calendar.DAY_OF_MONTH, -6);
+        cut.set(Calendar.HOUR_OF_DAY, 0);
+        cut.set(Calendar.MINUTE, 0);
+        cut.set(Calendar.SECOND, 0);
+        cut.set(Calendar.MILLISECOND, 0);
+        List<long[]> list = new ArrayList<>();
+        for (String row : prefs(c).getString("history", "").split(";")) {
+            if (row.isEmpty()) continue;
+            String[] p = row.split(",");
+            long in = Long.parseLong(p[0]);
+            if (in >= cut.getTimeInMillis()) list.add(new long[]{in, Long.parseLong(p[1])});
+        }
+        return list;
+    }
+
+    /** One entry per day, newest first. Older than 7 days is dropped. */
+    static void record(Context c, long in, long out) {
+        List<long[]> list = history(c);
+        list.removeIf(e -> day(e[0]).equals(day(in)));
+        list.add(new long[]{in, out});
+        list.sort((a, b) -> Long.compare(b[0], a[0]));
+        StringBuilder s = new StringBuilder();
+        for (long[] e : list) s.append(e[0]).append(',').append(e[1]).append(';');
+        prefs(c).edit().putString("history", s.toString()).apply();
+    }
+
+    static void start(Context c, long in) {
+        prefs(c).edit().putLong("in", in).apply();
+        record(c, in, 0);
+        schedule(c);
+    }
+
+    static void logout(Context c) {
+        long in = inTime(c);
+        if (in == 0) return;
+        record(c, in, System.currentTimeMillis());
+        prefs(c).edit().remove("in").apply();
+        c.getSystemService(AlarmManager.class).cancel(alarm(c));
+    }
+
+    static PendingIntent alarm(Context c) {
+        return PendingIntent.getBroadcast(c, 1, new Intent(c, AlarmReceiver.class),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static void schedule(Context c) {
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        am.cancel(alarm(c));
+        long in = inTime(c);
+        long end = in + SIX_HOURS;
+        if (in == 0 || end <= System.currentTimeMillis()) return;
+        PendingIntent open = PendingIntent.getActivity(c, 2, new Intent(c, MainActivity.class),
+                PendingIntent.FLAG_IMMUTABLE);
+        try {
+            am.setAlarmClock(new AlarmManager.AlarmClockInfo(end, open), alarm(c));
+        } catch (SecurityException e) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, end, alarm(c));
+        }
+    }
+}
