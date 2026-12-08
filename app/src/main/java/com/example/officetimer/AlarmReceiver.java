@@ -17,7 +17,7 @@ public class AlarmReceiver extends BroadcastReceiver {
         PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class),
                 PendingIntent.FLAG_IMMUTABLE);
         nm.notify(1, new Notification.Builder(c, "done")
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle("6 hours completed")
                 .setContentText("You can log out now.")
                 .setContentIntent(open)

@@ -31,7 +31,7 @@ class WalkView extends View {
     }
 
     private String message() {
-        if (!working) return "Waiting at the office";
+        if (!working) return "Relaxing at home \uD83C\uDFE1";
         if (done) return "Home time! You did it 🎉";
         if (progress < 0.25f) return "Day started, off we go";
         if (progress < 0.5f) return "Good going";
@@ -49,6 +49,32 @@ class WalkView extends View {
         p.setStrokeCap(Paint.Cap.ROUND);
         p.setStrokeWidth(width);
         p.setColor(color);
+    }
+
+    /** Asleep beside the house, with floating Zzz. */
+    private void drawSleeper(Canvas c, float d, float headX, float ground, double t) {
+        float breathe = (float) Math.sin(t * 2) * d;
+        stroke(0xFF3A4A6B, 6 * d);
+        c.drawLine(headX - 50 * d, ground - 5 * d, headX - 30 * d, ground - 6 * d, p);
+        stroke(0xFF3D7BFF, 11 * d + breathe);
+        c.drawLine(headX - 28 * d, ground - 7 * d, headX - 12 * d, ground - 7 * d, p);
+        fill(0xFFE9E4F5);
+        c.drawOval(headX - 10 * d, ground - 7 * d, headX + 11 * d, ground, p);
+        fill(0xFFF2C19B);
+        c.drawCircle(headX, ground - 11 * d, 7 * d, p);
+        fill(0xFF2B2B33);
+        c.drawOval(headX - 6 * d, ground - 20 * d, headX + 8 * d, ground - 13 * d, p);
+        stroke(0xFF2B2B33, 1.5f * d);
+        c.drawLine(headX - 4 * d, ground - 11 * d, headX, ground - 11 * d, p);
+        fill(mute);
+        p.setTextAlign(Paint.Align.CENTER);
+        for (int i = 0; i < 3; i++) {
+            float k = (float) ((t * 0.5 + i / 3.0) % 1);
+            p.setTextSize((9 + 8 * k) * d);
+            p.setAlpha((int) (255 * (1 - k)));
+            c.drawText("z", headX - 8 * d - 26 * d * k, ground - 22 * d - 28 * d * k, p);
+        }
+        p.setAlpha(255);
     }
 
     @Override
@@ -90,9 +116,15 @@ class WalkView extends View {
         fill(done ? 0xFFFFE08A : 0xFF7A4A2A);
         c.drawRect(hx + 15 * d, ground - 16 * d, hx + 25 * d, ground, p);
 
+        if (!working) {
+            drawSleeper(c, d, hx - 14 * d, ground, t);
+            postInvalidateOnAnimation();
+            return;
+        }
+
         // Walker
         boolean walking = working && !done;
-        float x = 54 * d + (w - 112 * d) * (working ? progress : 0);
+        float x = 54 * d + (w - 112 * d) * progress;
         float swing = walking ? (float) Math.sin(t * 7) : 0;
         float bob = walking ? Math.abs((float) Math.cos(t * 7)) * 2 * d
                 : done ? Math.abs((float) Math.sin(t * 5)) * 8 * d : 0;

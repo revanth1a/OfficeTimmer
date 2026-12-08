@@ -3,11 +3,13 @@ package com.example.officetimer;
 import android.Manifest;
 import android.animation.LayoutTransition;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -18,6 +20,8 @@ import android.os.Looper;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.inputmethod.EditorInfo;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -36,7 +40,13 @@ public class MainActivity extends Activity {
     private RingView ring;
     private WalkView walk;
     private TextView inValue, outValue, inNow, enter, logout;
-    private LinearLayout week;
+    private LinearLayout week, timerPage, todoPage, tasks;
+    private TextView timerTab, todoTab, muteButton, dailyChoice, remindChoice, progressText;
+    private PuppyView todoPuppy;
+    private EditText input;
+    private boolean newDaily;
+    private int newMinute = -1;
+    private String shownTasks;
     private String shownHistory;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
@@ -78,42 +88,62 @@ public class MainActivity extends Activity {
         top.addView(themeButton("\u263E Dark", true));
         page.addView(top);
 
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setBackground(round(22, card));
+        tabs.setPadding(dp(4), dp(4), dp(4), dp(4));
+        timerTab = tab(tabs, "Timer", false);
+        todoTab = tab(tabs, "To-do", true);
+        add(page, tabs, -2, 16);
+        timerPage = column();
+        todoPage = column();
+        add(page, timerPage, -2, 0);
+        add(page, todoPage, -2, 0);
+
         ring = new RingView(this);
         ring.colors(line, text, mute);
-        add(page, ring, dp(270), 8);
+        add(timerPage, ring, dp(270), 8);
 
         walk = new WalkView(this);
         walk.colors(text, mute);
         walk.setBackground(round(18, card));
         walk.setClipToOutline(true);
-        add(page, walk, dp(104), 4);
+        add(timerPage, walk, dp(104), 4);
 
         LinearLayout times = new LinearLayout(this);
         inValue = timeCard(times, "IN", 0);
         outValue = timeCard(times, "LOGOUT AT", 12);
-        add(page, times, -2, 12);
+        add(timerPage, times, -2, 12);
 
-        inNow = button(page, "In now", true, v -> begin(System.currentTimeMillis()));
-        enter = button(page, "", false, v -> pickDate());
-        logout = button(page, "Log out", true, v -> { Store.logout(this); draw(); });
+        inNow = button(timerPage, "In now", true, v -> begin(System.currentTimeMillis()));
+        enter = button(timerPage, "", false, v -> pickDate());
+        logout = button(timerPage, "Log out", true, v -> { Store.logout(this); draw(); });
 
         PuppyView puppy = new PuppyView(this);
         puppy.colors(mute);
         puppy.setBackground(round(18, card));
-        add(page, puppy, dp(170), 16);
+        add(timerPage, puppy, dp(170), 16);
+        muteButton = button(timerPage, "", false, v -> {
+            boolean off = !Store.prefs(this).getBoolean("mute", false);
+            Store.prefs(this).edit().putBoolean("mute", off).apply();
+            drawMute();
+        });
+        drawMute();
 
-        add(page, label("Last 7 days", 16, text, true), -2, 24);
+        add(timerPage, label("Last 7 days", 16, text, true), -2, 24);
         week = column();
-        add(page, week, -2, 0);
-        page.setLayoutTransition(new LayoutTransition());
-
+        add(timerPage, week, -2, 0);
         // Sections slide up one after another when the app opens.
-        for (int i = 1; i < page.getChildCount(); i++) {
-            View v = page.getChildAt(i);
+        for (int i = 0; i < timerPage.getChildCount(); i++) {
+            View v = timerPage.getChildAt(i);
             v.setAlpha(0f);
             v.setTranslationY(dp(28));
             v.animate().alpha(1f).translationY(0).setStartDelay(60L * i).setDuration(350);
         }
+
+        buildTodoPage();
+        showTab(Store.prefs(this).getBoolean("todoTab", false));
+        page.setLayoutTransition(new LayoutTransition());
+        todoPage.setLayoutTransition(new LayoutTransition());
 
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(bg);
@@ -189,6 +219,168 @@ public class MainActivity extends Activity {
             recreate();
         });
         return t;
+    }
+
+    private TextView tab(LinearLayout row, String name, boolean todo) {
+        TextView t = label(name, 15, mute, true);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(0, dp(10), 0, dp(10));
+        t.setOnClickListener(v -> {
+            Store.prefs(this).edit().putBoolean("todoTab", todo).apply();
+            showTab(todo);
+        });
+        row.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        return t;
+    }
+
+    private void showTab(boolean todo) {
+        timerPage.setVisibility(todo ? View.GONE : View.VISIBLE);
+        todoPage.setVisibility(todo ? View.VISIBLE : View.GONE);
+        timerTab.setBackground(todo ? null : round(18, 0xFF3D7BFF));
+        todoTab.setBackground(todo ? round(18, 0xFF3D7BFF) : null);
+        timerTab.setTextColor(todo ? mute : 0xFFFFFFFF);
+        todoTab.setTextColor(todo ? 0xFFFFFFFF : mute);
+    }
+
+    private void drawMute() {
+        boolean off = Store.prefs(this).getBoolean("mute", false);
+        muteButton.setText(off ? "\uD83D\uDD07 Puppy sound off" : "\uD83D\uDD0A Puppy sound on");
+    }
+
+    private void buildTodoPage() {
+        todoPuppy = new PuppyView(this);
+        todoPuppy.colors(mute);
+        todoPuppy.setBackground(round(18, card));
+        add(todoPage, todoPuppy, dp(170), 16);
+
+        input = new EditText(this);
+        input.setId(View.generateViewId());
+        input.setHint("What do you need to do?");
+        input.setTextColor(text);
+        input.setHintTextColor(mute);
+        input.setSingleLine(true);
+        input.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        input.setBackground(round(16, card));
+        input.setPadding(dp(16), dp(14), dp(16), dp(14));
+        input.setOnEditorActionListener((v, action, event) -> { addTask(); return true; });
+        add(todoPage, input, -2, 12);
+
+        LinearLayout options = new LinearLayout(this);
+        dailyChoice = chip(options, 0, v -> { newDaily = !newDaily; drawChoices(); });
+        remindChoice = chip(options, 10, v -> {
+            if (newMinute >= 0) {
+                newMinute = -1;
+                drawChoices();
+                return;
+            }
+            Calendar now = Calendar.getInstance();
+            new TimePickerDialog(this, (view, hour, minute) -> {
+                newMinute = hour * 60 + minute;
+                drawChoices();
+            }, now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE), false).show();
+        });
+        drawChoices();
+        add(todoPage, options, -2, 10);
+        button(todoPage, "Add task", true, v -> addTask());
+
+        progressText = label("", 16, text, true);
+        add(todoPage, progressText, -2, 20);
+        tasks = column();
+        add(todoPage, tasks, -2, 0);
+    }
+
+    private TextView chip(LinearLayout row, int leftMargin, View.OnClickListener click) {
+        TextView t = label("", 14, text, true);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(8), dp(12), dp(8), dp(12));
+        t.setOnClickListener(click);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
+        p.leftMargin = dp(leftMargin);
+        row.addView(t, p);
+        return t;
+    }
+
+    private void drawChoices() {
+        dailyChoice.setText(newDaily ? "\u2713 Repeats daily" : "Repeat daily");
+        remindChoice.setText(newMinute < 0 ? "Set reminder" : "\u23F0 " + minuteText(newMinute) + "  \u2715");
+        dailyChoice.setBackground(round(14, newDaily ? 0xFF3D7BFF : card));
+        remindChoice.setBackground(round(14, newMinute >= 0 ? 0xFF3D7BFF : card));
+        dailyChoice.setTextColor(newDaily ? 0xFFFFFFFF : text);
+        remindChoice.setTextColor(newMinute >= 0 ? 0xFFFFFFFF : text);
+    }
+
+    private static String minuteText(int minute) {
+        Calendar c = Calendar.getInstance();
+        c.set(Calendar.HOUR_OF_DAY, minute / 60);
+        c.set(Calendar.MINUTE, minute % 60);
+        return clock(c.getTimeInMillis());
+    }
+
+    private void addTask() {
+        String title = input.getText().toString().trim();
+        if (title.isEmpty()) {
+            toast("Type a task first.");
+            return;
+        }
+        Todos.add(this, title, newDaily, newMinute);
+        input.setText("");
+        newDaily = false;
+        newMinute = -1;
+        drawChoices();
+        drawTasks();
+    }
+
+    private void drawTasks() {
+        List<Todos.Task> list = Todos.load(this);
+        String key = Todos.today() + Store.prefs(this).getString("todos", "[]");
+        if (key.equals(shownTasks)) return;
+        shownTasks = key;
+
+        tasks.removeAllViews();
+        int done = 0;
+        for (Todos.Task t : list) {
+            boolean ticked = t.done();
+            if (ticked) done++;
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBackground(round(16, card));
+            row.setPadding(dp(16), dp(12), dp(8), dp(12));
+            row.addView(label(ticked ? "\u2705" : "\u2B1C", 20, text, false));
+
+            LinearLayout words = column();
+            words.setPadding(dp(12), 0, 0, 0);
+            TextView title = label(t.title, 16, ticked ? mute : text, true);
+            if (ticked) title.setPaintFlags(title.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
+            words.addView(title);
+            String note = t.daily ? "Daily" : "One time";
+            if (t.minute >= 0) note += "  \u23F0 " + minuteText(t.minute);
+            words.addView(label(note, 13, mute, false));
+            row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+
+            TextView delete = label("\u2715", 18, mute, false);
+            delete.setPadding(dp(14), dp(8), dp(14), dp(8));
+            delete.setContentDescription("Delete " + t.title);
+            delete.setOnClickListener(v -> new AlertDialog.Builder(this)
+                    .setMessage("Delete \"" + t.title + "\"?")
+                    .setPositiveButton("Delete", (dialog, which) -> {
+                        Todos.remove(this, t.id);
+                        drawTasks();
+                    })
+                    .setNegativeButton("Keep", null)
+                    .show());
+            row.addView(delete);
+
+            row.setOnClickListener(v -> {
+                if (Todos.toggle(this, t.id)) {
+                    todoPuppy.perform(3);
+                    toast("All tasks done! \uD83C\uDF89");
+                }
+                drawTasks();
+            });
+            add(tasks, row, -2, 8);
+        }
+        progressText.setText(list.isEmpty() ? "No tasks yet. Add your first one."
+                : done + " of " + list.size() + " done");
     }
 
     private TextView timeCard(LinearLayout row, String heading, int leftMargin) {
@@ -298,6 +490,7 @@ public class MainActivity extends Activity {
             outValue.setText(clock(end) + "\n" + Store.day(end));
         }
         drawHistory(in);
+        drawTasks();
     }
 
     private void drawHistory(long current) {

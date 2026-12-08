@@ -16,15 +16,25 @@ class PuppyView extends View {
     private int trick = -1;
     private long startedAt;
     private int text;
+    private final Sounds sounds = new Sounds();
 
     PuppyView(Context c) {
         super(c);
         setContentDescription("Puppy. Touch to see a trick.");
-        setOnClickListener(v -> {
-            trick = (trick + 1) % TRICKS.length;
-            startedAt = SystemClock.uptimeMillis();
-            invalidate();
-        });
+        setOnClickListener(v -> perform((trick + 1) % TRICKS.length));
+    }
+
+    void perform(int next) {
+        trick = next;
+        startedAt = SystemClock.uptimeMillis();
+        if (!Store.prefs(getContext()).getBoolean("mute", false)) sounds.play(next);
+        invalidate();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        sounds.stop();
+        super.onDetachedFromWindow();
     }
 
     void colors(int text) { this.text = text; }
