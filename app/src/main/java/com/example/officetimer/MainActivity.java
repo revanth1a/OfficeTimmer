@@ -1,30 +1,42 @@
 package com.example.officetimer;
 
 import android.Manifest;
+import android.animation.LayoutTransition;
 import android.app.Activity;
 import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
-import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.text.SimpleDateFormat;
+import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
     private static final long DAY = 24 * 60 * 60 * 1000L;
-    private TextView left, info, week;
-    private Button logout;
+    private boolean dark;
+    private int bg, card, text, mute, line;
+    private RingView ring;
+    private TextView inValue, outValue, inNow, enter, logout;
+    private LinearLayout week;
+    private String shownHistory;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -35,23 +47,65 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle state) {
+        boolean systemDark = (getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        dark = Store.prefs(this).getBoolean("dark", systemDark);
+        setTheme(dark ? android.R.style.Theme_DeviceDefault_NoActionBar
+                : android.R.style.Theme_DeviceDefault_Light_NoActionBar);
         super.onCreate(state);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int) (24 * getResources().getDisplayMetrics().density);
-        box.setPadding(pad, pad, pad, pad);
 
-        left = text(box, 48);
-        info = text(box, 18);
-        button(box, "Enter In date and time", v -> pickDate());
-        button(box, "In now", v -> begin(System.currentTimeMillis()));
-        logout = button(box, "Log out", v -> { Store.logout(this); draw(); });
-        week = text(box, 16);
-        week.setPadding(0, pad, 0, 0);
+        bg = dark ? 0xFF0E1420 : 0xFFF2F5FC;
+        card = dark ? 0xFF192234 : 0xFFFFFFFF;
+        text = dark ? 0xFFF1F5FB : 0xFF16203A;
+        mute = dark ? 0xFF93A0B8 : 0xFF65708A;
+        line = dark ? 0xFF28344B : 0xFFE0E6F3;
+
+        // Status bar matches the app, with readable clock and battery icons.
+        getWindow().setStatusBarColor(bg);
+        getWindow().setNavigationBarColor(bg);
+        getWindow().getDecorView().setSystemUiVisibility(dark ? 0
+                : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+
+        LinearLayout page = column();
+        page.setPadding(dp(20), dp(16), dp(20), dp(24));
+
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = label("Office Timer", 22, text, true);
+        top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        top.addView(themeButton("\u2600 Light", false));
+        top.addView(themeButton("\u263E Dark", true));
+        page.addView(top);
+
+        ring = new RingView(this);
+        ring.colors(line, text, mute);
+        add(page, ring, dp(290), 12);
+
+        LinearLayout times = new LinearLayout(this);
+        inValue = timeCard(times, "IN", 0);
+        outValue = timeCard(times, "LOGOUT AT", 12);
+        add(page, times, -2, 4);
+
+        inNow = button(page, "In now", true, v -> begin(System.currentTimeMillis()));
+        enter = button(page, "", false, v -> pickDate());
+        logout = button(page, "Log out", true, v -> { Store.logout(this); draw(); });
+
+        add(page, label("Last 7 days", 16, text, true), -2, 24);
+        week = column();
+        add(page, week, -2, 0);
+        page.setLayoutTransition(new LayoutTransition());
+
+        // Sections slide up one after another when the app opens.
+        for (int i = 1; i < page.getChildCount(); i++) {
+            View v = page.getChildAt(i);
+            v.setAlpha(0f);
+            v.setTranslationY(dp(28));
+            v.animate().alpha(1f).translationY(0).setStartDelay(60L * i).setDuration(350);
+        }
 
         ScrollView scroll = new ScrollView(this);
-        scroll.setFitsSystemWindows(true);
-        scroll.addView(box);
+        scroll.setBackgroundColor(bg);
+        scroll.addView(page);
         setContentView(scroll);
 
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
@@ -60,23 +114,101 @@ public class MainActivity extends Activity {
         }
     }
 
-    @Override protected void onResume() { super.onResume(); handler.post(tick); }
+    @Override protected void onResume() {
+        super.onResume();
+        ring.animate(true);
+        handler.post(tick);
+    }
 
-    @Override protected void onPause() { super.onPause(); handler.removeCallbacks(tick); }
+    @Override protected void onPause() {
+        super.onPause();
+        ring.animate(false);
+        handler.removeCallbacks(tick);
+    }
 
-    private TextView text(LinearLayout box, int size) {
+    private int dp(int v) {
+        return (int) (v * getResources().getDisplayMetrics().density);
+    }
+
+    private LinearLayout column() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        return l;
+    }
+
+    private void add(LinearLayout parent, View child, int height, int topMargin) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, height);
+        p.topMargin = dp(topMargin);
+        parent.addView(child, p);
+    }
+
+    private TextView label(String value, int size, int color, boolean bold) {
         TextView t = new TextView(this);
+        t.setText(value);
         t.setTextSize(size);
-        t.setGravity(Gravity.CENTER);
-        box.addView(t);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         return t;
     }
 
-    private Button button(LinearLayout box, String label, View.OnClickListener click) {
-        Button b = new Button(this);
-        b.setText(label);
+    private GradientDrawable round(int radius, int... colors) {
+        GradientDrawable g = new GradientDrawable();
+        if (colors.length == 1) {
+            g.setColor(colors[0]);
+        } else {
+            g.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
+            g.setColors(colors);
+        }
+        g.setCornerRadius(dp(radius));
+        return g;
+    }
+
+    private TextView themeButton(String name, boolean forDark) {
+        boolean selected = dark == forDark;
+        TextView t = label(name, 13, selected ? 0xFFFFFFFF : mute, true);
+        t.setBackground(round(20, selected ? 0xFF3D7BFF : card));
+        t.setPadding(dp(12), dp(8), dp(12), dp(8));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+        p.leftMargin = dp(6);
+        t.setLayoutParams(p);
+        t.setOnClickListener(v -> {
+            if (selected) return;
+            Store.prefs(this).edit().putBoolean("dark", forDark).apply();
+            recreate();
+        });
+        return t;
+    }
+
+    private TextView timeCard(LinearLayout row, String heading, int leftMargin) {
+        LinearLayout box = column();
+        box.setBackground(round(18, card));
+        box.setPadding(dp(16), dp(12), dp(16), dp(12));
+        box.addView(label(heading, 12, mute, true));
+        TextView value = label("", 18, text, true);
+        box.addView(value);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -1, 1);
+        p.leftMargin = dp(leftMargin);
+        row.addView(box, p);
+        return value;
+    }
+
+    private TextView button(LinearLayout page, String name, boolean filled, View.OnClickListener click) {
+        TextView b = label(name, 17, filled ? 0xFFFFFFFF : text, true);
+        b.setGravity(Gravity.CENTER);
+        GradientDrawable shape = filled ? round(18, 0xFF3D7BFF, 0xFF8A55F7) : round(18, card);
+        if (!filled) shape.setStroke(dp(1), line);
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), shape, null));
+        b.setClickable(true);
+        b.setFocusable(true);
         b.setOnClickListener(click);
-        box.addView(b);
+        // Button shrinks a little while pressed.
+        b.setOnTouchListener((v, e) -> {
+            int a = e.getAction();
+            float scale = a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_MOVE ? 0.96f : 1f;
+            v.animate().scaleX(scale).scaleY(scale).setStartDelay(0).setDuration(90);
+            return false;
+        });
+        add(page, b, dp(56), 12);
         return b;
     }
 
@@ -132,28 +264,62 @@ public class MainActivity extends Activity {
             Store.prefs(this).edit().remove("in").apply();
             in = 0;
         }
-        logout.setEnabled(in != 0);
-        if (in == 0) {
-            left.setText("6:00:00");
-            info.setText("Enter your In time");
+        boolean working = in != 0;
+        inNow.setVisibility(working ? View.GONE : View.VISIBLE);
+        logout.setVisibility(working ? View.VISIBLE : View.GONE);
+        enter.setText(working ? "Edit In time" : "Enter In date and time");
+        if (!working) {
+            ring.set(0f, "6:00:00", "Not logged in", false, false);
+            inValue.setText("--");
+            outValue.setText("--");
         } else {
             long end = in + Store.SIX_HOURS;
-            long s = Math.max(0, (end - System.currentTimeMillis() + 999) / 1000);
-            left.setText(s == 0 ? "Done" : String.format(Locale.US, "%d:%02d:%02d",
-                    s / 3600, s / 60 % 60, s % 60));
-            info.setText("In: " + Store.day(in) + ", " + clock(in)
-                    + "\nLogout at: " + Store.day(end) + ", " + clock(end));
+            long ms = Math.max(0, end - System.currentTimeMillis());
+            long s = (ms + 999) / 1000;
+            boolean done = s == 0;
+            ring.set(1f - (float) ms / Store.SIX_HOURS,
+                    done ? "Done" : String.format(Locale.US, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60),
+                    done ? "You can log out" : "left to complete", true, done);
+            inValue.setText(clock(in) + "\n" + Store.day(in));
+            outValue.setText(clock(end) + "\n" + Store.day(end));
         }
-        StringBuilder out = new StringBuilder("Last 7 days");
-        for (long[] e : Store.history(this)) {
-            out.append("\n\n").append(Store.day(e[0])).append("\n").append(clock(e[0])).append(" to ");
-            if (e[1] == 0) {
-                out.append("not logged out");
-            } else {
+        drawHistory(in);
+    }
+
+    private void drawHistory(long current) {
+        List<long[]> list = Store.history(this);
+        StringBuilder key = new StringBuilder().append(current);
+        for (long[] e : list) key.append(Arrays.toString(e));
+        if (key.toString().equals(shownHistory)) return;
+        shownHistory = key.toString();
+
+        week.removeAllViews();
+        if (list.isEmpty()) add(week, label("Your shifts will appear here.", 14, mute, false), -2, 8);
+        for (long[] e : list) {
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBackground(round(16, card));
+            row.setPadding(dp(16), dp(12), dp(16), dp(12));
+
+            LinearLayout left = column();
+            left.addView(label(Store.day(e[0]), 15, text, true));
+            String span = clock(e[0]);
+            String total;
+            if (e[1] != 0) {
+                span += " to " + clock(e[1]);
                 long m = (e[1] - e[0]) / 60000;
-                out.append(clock(e[1])).append("  (").append(m / 60).append("h ").append(m % 60).append("m)");
+                total = m / 60 + "h " + m % 60 + "m";
+            } else if (e[0] == current) {
+                total = "In office";
+            } else {
+                total = "No logout";
             }
+            left.addView(label(span, 14, mute, false));
+            row.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
+
+            boolean full = e[1] != 0 && e[1] - e[0] >= Store.SIX_HOURS;
+            row.addView(label(total, 15, full ? 0xFF1FB67A : 0xFF3D7BFF, true));
+            add(week, row, -2, 8);
         }
-        week.setText(out);
     }
 }
