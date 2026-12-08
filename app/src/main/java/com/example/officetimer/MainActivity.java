@@ -2,6 +2,7 @@ package com.example.officetimer;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
 import android.content.pm.PackageManager;
 import android.os.Build;
@@ -21,6 +22,7 @@ import java.util.Date;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
+    private static final long DAY = 24 * 60 * 60 * 1000L;
     private TextView left, info, week;
     private Button logout;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -41,7 +43,7 @@ public class MainActivity extends Activity {
 
         left = text(box, 48);
         info = text(box, 18);
-        button(box, "Enter In time", v -> pickTime());
+        button(box, "Enter In date and time", v -> pickDate());
         button(box, "In now", v -> begin(System.currentTimeMillis()));
         logout = button(box, "Log out", v -> { Store.logout(this); draw(); });
         week = text(box, 16);
@@ -78,20 +80,40 @@ public class MainActivity extends Activity {
         return b;
     }
 
-    private void pickTime() {
+    /** Date first (today or yesterday, for night shifts), then time. */
+    private void pickDate() {
+        Calendar now = Calendar.getInstance();
+        DatePickerDialog dialog = new DatePickerDialog(this,
+                (view, year, month, date) -> pickTime(year, month, date),
+                now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH));
+        Calendar yesterday = Calendar.getInstance();
+        yesterday.add(Calendar.DAY_OF_MONTH, -1);
+        yesterday.set(Calendar.HOUR_OF_DAY, 0);
+        yesterday.set(Calendar.MINUTE, 0);
+        dialog.getDatePicker().setMinDate(yesterday.getTimeInMillis());
+        dialog.getDatePicker().setMaxDate(now.getTimeInMillis());
+        dialog.show();
+    }
+
+    private void pickTime(int year, int month, int date) {
         Calendar now = Calendar.getInstance();
         new TimePickerDialog(this, (view, hour, minute) -> {
             Calendar in = Calendar.getInstance();
-            in.set(Calendar.HOUR_OF_DAY, hour);
-            in.set(Calendar.MINUTE, minute);
-            in.set(Calendar.SECOND, 0);
-            if (in.getTimeInMillis() > System.currentTimeMillis()) {
-                Toast.makeText(this, "That time is later than now. Check AM or PM.",
-                        Toast.LENGTH_LONG).show();
-                return;
+            in.set(year, month, date, hour, minute, 0);
+            in.set(Calendar.MILLISECOND, 0);
+            long age = System.currentTimeMillis() - in.getTimeInMillis();
+            if (age < 0) {
+                toast("That time is later than now. Check the date and AM or PM.");
+            } else if (age >= DAY) {
+                toast("That is more than 24 hours ago. Check the date.");
+            } else {
+                begin(in.getTimeInMillis());
             }
-            begin(in.getTimeInMillis());
         }, now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE), false).show();
+    }
+
+    private void toast(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
     }
 
     private void begin(long in) {
@@ -105,8 +127,8 @@ public class MainActivity extends Activity {
 
     private void draw() {
         long in = Store.inTime(this);
-        // Forgot to log out yesterday: start fresh, history keeps the In time.
-        if (in != 0 && System.currentTimeMillis() - in > 16 * 3600 * 1000L) {
+        // Forgot to log out: start fresh, history keeps the In time.
+        if (in != 0 && System.currentTimeMillis() - in >= DAY) {
             Store.prefs(this).edit().remove("in").apply();
             in = 0;
         }
@@ -119,7 +141,8 @@ public class MainActivity extends Activity {
             long s = Math.max(0, (end - System.currentTimeMillis() + 999) / 1000);
             left.setText(s == 0 ? "Done" : String.format(Locale.US, "%d:%02d:%02d",
                     s / 3600, s / 60 % 60, s % 60));
-            info.setText("In: " + clock(in) + "\nLogout at: " + clock(end));
+            info.setText("In: " + Store.day(in) + ", " + clock(in)
+                    + "\nLogout at: " + Store.day(end) + ", " + clock(end));
         }
         StringBuilder out = new StringBuilder("Last 7 days");
         for (long[] e : Store.history(this)) {

@@ -44,10 +44,11 @@ class Store {
         return list;
     }
 
-    /** One entry per day, newest first. Older than 7 days is dropped. */
+    /** One entry per shift, newest first. Older than 7 days is dropped. */
     static void record(Context c, long in, long out) {
         List<long[]> list = history(c);
-        list.removeIf(e -> day(e[0]).equals(day(in)));
+        // In times less than 6 hours apart are a correction of the same shift.
+        list.removeIf(e -> Math.abs(e[0] - in) < SIX_HOURS);
         list.add(new long[]{in, out});
         list.sort((a, b) -> Long.compare(b[0], a[0]));
         StringBuilder s = new StringBuilder();
