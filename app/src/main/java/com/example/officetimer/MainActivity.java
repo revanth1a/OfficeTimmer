@@ -34,6 +34,7 @@ public class MainActivity extends Activity {
     private boolean dark;
     private int bg, card, text, mute, line;
     private RingView ring;
+    private WalkView walk;
     private TextView inValue, outValue, inNow, enter, logout;
     private LinearLayout week;
     private String shownHistory;
@@ -79,16 +80,27 @@ public class MainActivity extends Activity {
 
         ring = new RingView(this);
         ring.colors(line, text, mute);
-        add(page, ring, dp(290), 12);
+        add(page, ring, dp(270), 8);
+
+        walk = new WalkView(this);
+        walk.colors(text, mute);
+        walk.setBackground(round(18, card));
+        walk.setClipToOutline(true);
+        add(page, walk, dp(104), 4);
 
         LinearLayout times = new LinearLayout(this);
         inValue = timeCard(times, "IN", 0);
         outValue = timeCard(times, "LOGOUT AT", 12);
-        add(page, times, -2, 4);
+        add(page, times, -2, 12);
 
         inNow = button(page, "In now", true, v -> begin(System.currentTimeMillis()));
         enter = button(page, "", false, v -> pickDate());
         logout = button(page, "Log out", true, v -> { Store.logout(this); draw(); });
+
+        PuppyView puppy = new PuppyView(this);
+        puppy.colors(mute);
+        puppy.setBackground(round(18, card));
+        add(page, puppy, dp(170), 16);
 
         add(page, label("Last 7 days", 16, text, true), -2, 24);
         week = column();
@@ -270,6 +282,7 @@ public class MainActivity extends Activity {
         enter.setText(working ? "Edit In time" : "Enter In date and time");
         if (!working) {
             ring.set(0f, "6:00:00", "Not logged in", false, false);
+            walk.set(0f, false, false);
             inValue.setText("--");
             outValue.setText("--");
         } else {
@@ -280,6 +293,7 @@ public class MainActivity extends Activity {
             ring.set(1f - (float) ms / Store.SIX_HOURS,
                     done ? "Done" : String.format(Locale.US, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60),
                     done ? "You can log out" : "left to complete", true, done);
+            walk.set(1f - (float) ms / Store.SIX_HOURS, true, done);
             inValue.setText(clock(in) + "\n" + Store.day(in));
             outValue.setText(clock(end) + "\n" + Store.day(end));
         }
