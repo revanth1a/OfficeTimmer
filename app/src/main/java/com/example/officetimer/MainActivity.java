@@ -112,6 +112,7 @@ public class MainActivity extends Activity {
 
         walk = new WalkView(this);
         walk.colors(text, mute);
+        walk.backdrop(card);
         walk.setBackground(round(18, card));
         walk.setClipToOutline(true);
         add(timerPage, walk, dp(104), 4);

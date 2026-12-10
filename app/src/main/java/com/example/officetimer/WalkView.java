@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.os.SystemClock;
+import java.util.Calendar;
 import android.view.View;
 
 /** A person walking from the office to home as the 6 hours pass. */
@@ -13,9 +14,13 @@ class WalkView extends View {
     private final Path path = new Path();
     private float progress;
     private boolean working, done;
-    private int text, mute;
+    private int text, mute, backdrop = 0xFF192234;
 
     WalkView(Context c) { super(c); }
+
+    void backdrop(int color) {
+        backdrop = color;
+    }
 
     void colors(int text, int mute) {
         this.text = text;
@@ -77,6 +82,93 @@ class WalkView extends View {
         p.setAlpha(255);
     }
 
+    private static boolean isNight() {
+        int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        return hour >= 19 || hour < 6;
+    }
+
+    /** Sun with turning rays and drifting clouds by day; moon and twinkling stars at night. */
+    private void drawSky(Canvas c, float d, float w, double t, boolean night) {
+        float sx = w - 86 * d, sy = 50 * d;
+        if (night) {
+            fill(0x33FFD866);
+            c.drawCircle(sx, sy, 14 * d, p);
+            fill(0xFFFFE9A8);
+            c.drawCircle(sx, sy, 8.5f * d, p);
+            fill(backdrop);
+            c.drawCircle(sx + 4 * d, sy - 2.5f * d, 7.5f * d, p);
+            fill(text);
+            float[][] star = {{0.1f, 0.35f}, {0.22f, 0.15f}, {0.33f, 0.42f}, {0.62f, 0.12f},
+                    {0.7f, 0.4f}, {0.46f, 0.3f}, {0.82f, 0.18f}};
+            for (int i = 0; i < star.length; i++) {
+                p.setAlpha((int) (70 + 185 * Math.abs(Math.sin(t * 1.3 + i * 1.9))));
+                c.drawCircle(star[i][0] * w, star[i][1] * 70 * d, (1 + i % 2 * 0.6f) * d, p);
+            }
+            p.setAlpha(255);
+            return;
+        }
+        fill(0xFFFFC94D);
+        c.drawCircle(sx, sy, 8 * d, p);
+        stroke(0xAAFFC94D, 2 * d);
+        for (int i = 0; i < 8; i++) {
+            double a = t * 0.5 + i * Math.PI / 4;
+            c.drawLine(sx + (float) Math.cos(a) * 12 * d, sy + (float) Math.sin(a) * 12 * d,
+                    sx + (float) Math.cos(a) * 16 * d, sy + (float) Math.sin(a) * 16 * d, p);
+        }
+        fill(0x30FFFFFF);
+        for (int i = 0; i < 2; i++) {
+            float x = (float) (((t * 6 + i * 150) % (w / d + 80)) - 40) * d;
+            float y = (28 + i * 18) * d;
+            c.drawOval(x - 14 * d, y - 4 * d, x + 14 * d, y + 5 * d, p);
+            c.drawOval(x - 6 * d, y - 9 * d, x + 8 * d, y + 2 * d, p);
+        }
+        // A bird crossing the sky
+        float bx = (float) (((t * 22) % (w / d + 60)) - 30) * d, by = 46 * d + (float) Math.sin(t * 2) * 4 * d;
+        float flap = (float) Math.sin(t * 12) * 3 * d;
+        stroke(mute, 1.5f * d);
+        c.drawLine(bx - 6 * d, by - flap, bx, by, p);
+        c.drawLine(bx, by, bx + 6 * d, by - flap, p);
+    }
+
+    private void drawTree(Canvas c, float d, float x, float ground, double t) {
+        stroke(0xFF7A4A2A, 4 * d);
+        c.drawLine(x, ground, x, ground - 16 * d, p);
+        c.save();
+        c.rotate((float) Math.sin(t * 1.4) * 3, x, ground - 14 * d);
+        fill(0xFF3E9B5F);
+        c.drawCircle(x, ground - 26 * d, 11 * d, p);
+        fill(0xFF4FB372);
+        c.drawCircle(x - 4 * d, ground - 29 * d, 6 * d, p);
+        c.restore();
+    }
+
+    private void drawSmoke(Canvas c, float d, float hx, float ground, double t) {
+        fill(0xFF8A5A3C);
+        c.drawRect(hx + 28 * d, ground - 46 * d, hx + 34 * d, ground - 32 * d, p);
+        fill(mute);
+        for (int i = 0; i < 3; i++) {
+            float k = (float) ((t * 0.4 + i / 3.0) % 1);
+            p.setAlpha((int) (140 * (1 - k)));
+            c.drawCircle(hx + 31 * d + (float) Math.sin(t + i) * 4 * d * k,
+                    ground - 48 * d - 26 * d * k, (2.5f + 4 * k) * d, p);
+        }
+        p.setAlpha(255);
+    }
+
+    private void drawConfetti(Canvas c, float d, float w, float ground, double t) {
+        int[] colors = {0xFFFF6B81, 0xFFFFD66B, 0xFF4DB8FF, 0xFF5BE3A8, 0xFF9B5CFF};
+        for (int i = 0; i < 18; i++) {
+            float k = (float) ((t * 0.45 + i * 0.137) % 1);
+            float x = w - 70 * d + (float) Math.sin(i * 2.3 + t) * 36 * d;
+            fill(colors[i % colors.length]);
+            c.save();
+            c.translate(x, 22 * d + (ground - 28 * d) * k);
+            c.rotate((float) (t * 180 + i * 40));
+            c.drawRect(-2 * d, -1.2f * d, 2 * d, 1.2f * d, p);
+            c.restore();
+        }
+    }
+
     @Override
     protected void onDraw(Canvas c) {
         float d = getResources().getDisplayMetrics().density;
@@ -88,8 +180,11 @@ class WalkView extends View {
         p.setTextSize(14 * d);
         c.drawText(message(), w / 2, 18 * d, p);
 
+        drawSky(c, d, w, t, isNight());
+
         stroke(mute, 2 * d);
         c.drawLine(0, ground, w, ground, p);
+        drawTree(c, d, w * 0.5f, ground, t);
 
         // Office
         fill(0xFF5B78B8);
@@ -115,6 +210,8 @@ class WalkView extends View {
         c.drawPath(path, p);
         fill(done ? 0xFFFFE08A : 0xFF7A4A2A);
         c.drawRect(hx + 15 * d, ground - 16 * d, hx + 25 * d, ground, p);
+
+        drawSmoke(c, d, hx, ground, t);
 
         if (!working) {
             drawSleeper(c, d, hx - 14 * d, ground, t);
@@ -146,6 +243,7 @@ class WalkView extends View {
         c.drawOval(x - 7 * d, neck - 16 * d, x + 7 * d, neck - 9 * d, p);
         c.drawCircle(x + 3 * d, neck - 7 * d, 1.2f * d, p);
 
+        if (done) drawConfetti(c, d, w, ground, t);
         postInvalidateOnAnimation();
     }
 }
