@@ -14,7 +14,9 @@ import java.util.Locale;
 
 /** Saved data (current In time and the last 7 days) and the 6-hour alarm. */
 class Store {
-    static final long SIX_HOURS = 6 * 60 * 60 * 1000L;
+    static final long HOUR = 60 * 60 * 1000L;
+    static final long SIX_HOURS = 6 * HOUR;
+    static final long DAY = 24 * HOUR;
 
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("office", Context.MODE_PRIVATE);
@@ -56,6 +58,79 @@ class Store {
         prefs(c).edit().putString("history", s.toString()).apply();
     }
 
+    private static void saveHistory(Context c, List<long[]> list) {
+        list.sort((a, b) -> Long.compare(b[0], a[0]));
+        StringBuilder s = new StringBuilder();
+        for (long[] e : list) s.append(e[0]).append(',').append(e[1]).append(';');
+        prefs(c).edit().putString("history", s.toString()).apply();
+    }
+
+    /** Removes one shift. Deleting the running shift also stops its timer and reminders. */
+    static void delete(Context c, long in) {
+        List<long[]> list = history(c);
+        list.removeIf(e -> e[0] == in);
+        saveHistory(c, list);
+        if (inTime(c) == in) stop(c);
+    }
+
+    /** Changes the In and Out time of one shift. Out is 0 for a shift that is still running. */
+    static void change(Context c, long oldIn, long newIn, long newOut) {
+        List<long[]> list = history(c);
+        list.removeIf(e -> e[0] == oldIn || e[0] == newIn);
+        list.add(new long[]{newIn, newOut});
+        saveHistory(c, list);
+        if (inTime(c) == oldIn) {
+            prefs(c).edit().putLong("in", newIn).apply();
+            schedule(c);
+        }
+    }
+
+    /** Removes every finished shift. The running shift stays. */
+    static void clearPast(Context c) {
+        long running = inTime(c);
+        List<long[]> list = history(c);
+        list.removeIf(e -> e[0] != running);
+        saveHistory(c, list);
+    }
+
+    private static void stop(Context c) {
+        prefs(c).edit().remove("in").apply();
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        am.cancel(alarm(c));
+        am.cancel(breakAlarm(c));
+    }
+
+    static PendingIntent breakAlarm(Context c) {
+        return PendingIntent.getBroadcast(c, 3, new Intent(c, BreakReceiver.class),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** Next hourly break, counted in hours since In. The 6-hour mark has its own alert. */
+    static int nextBreak(long in, long now) {
+        int k = (int) ((now - in) / HOUR) + 1;
+        return k == 6 ? 7 : k;
+    }
+
+    /** Sets the alarm for the next water or stretch break, after break number {@code after}. */
+    static void scheduleBreak(Context c, int after) {
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        am.cancel(breakAlarm(c));
+        long in = inTime(c);
+        if (in == 0 || !prefs(c).getBoolean("breaks", true)) return;
+        int k = Math.max(after + 1, nextBreak(in, System.currentTimeMillis()));
+        if (k == 6) k = 7;
+        long when = in + k * HOUR;
+        if (when - in >= DAY) return;
+        PendingIntent pi = PendingIntent.getBroadcast(c, 3,
+                new Intent(c, BreakReceiver.class).putExtra("in", in).putExtra("k", k),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        try {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, pi);
+        } catch (SecurityException e) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, pi);
+        }
+    }
+
     static void start(Context c, long in) {
         prefs(c).edit().putLong("in", in).apply();
         record(c, in, 0);
@@ -66,8 +141,7 @@ class Store {
         long in = inTime(c);
         if (in == 0) return;
         record(c, in, System.currentTimeMillis());
-        prefs(c).edit().remove("in").apply();
-        c.getSystemService(AlarmManager.class).cancel(alarm(c));
+        stop(c);
     }
 
     static PendingIntent alarm(Context c) {
@@ -78,6 +152,7 @@ class Store {
     static void schedule(Context c) {
         AlarmManager am = c.getSystemService(AlarmManager.class);
         am.cancel(alarm(c));
+        scheduleBreak(c, 0);
         long in = inTime(c);
         long end = in + SIX_HOURS;
         if (in == 0 || end <= System.currentTimeMillis()) return;

@@ -6,6 +6,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
@@ -27,11 +28,13 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.LongConsumer;
 
 public class MainActivity extends Activity {
     private static final long DAY = 24 * 60 * 60 * 1000L;
@@ -43,6 +46,9 @@ public class MainActivity extends Activity {
     private LinearLayout week, timerPage, todoPage, tasks;
     private TextView timerTab, todoTab, muteButton, dailyChoice, remindChoice, progressText;
     private PuppyView todoPuppy;
+    private TextView breakButton, nextBreak;
+    private AlertDialog breakDialog;
+    private int previewBreak;
     private EditText input;
     private boolean newDaily;
     private int newMinute = -1;
@@ -98,6 +104,7 @@ public class MainActivity extends Activity {
         todoPage = column();
         add(page, timerPage, -2, 0);
         add(page, todoPage, -2, 0);
+        add(page, footer(), -2, 28);
 
         ring = new RingView(this);
         ring.colors(line, text, mute);
@@ -108,6 +115,10 @@ public class MainActivity extends Activity {
         walk.setBackground(round(18, card));
         walk.setClipToOutline(true);
         add(timerPage, walk, dp(104), 4);
+
+        nextBreak = label("", 14, mute, false);
+        nextBreak.setGravity(Gravity.CENTER);
+        add(timerPage, nextBreak, -2, 10);
 
         LinearLayout times = new LinearLayout(this);
         inValue = timeCard(times, "IN", 0);
@@ -129,7 +140,29 @@ public class MainActivity extends Activity {
         });
         drawMute();
 
-        add(timerPage, label("Last 7 days", 16, text, true), -2, 24);
+        LinearLayout breakRow = new LinearLayout(this);
+        breakButton = chip(breakRow, 0, v -> {
+            boolean on = !Store.prefs(this).getBoolean("breaks", true);
+            Store.prefs(this).edit().putBoolean("breaks", on).apply();
+            Store.scheduleBreak(this, 0);
+            drawBreakChoice();
+            draw();
+        });
+        TextView preview = chip(breakRow, 10, v -> showBreak(previewBreak++ % 2 + 1, true));
+        preview.setText("\u25B6 Preview");
+        preview.setBackground(round(14, card));
+        add(timerPage, breakRow, -2, 12);
+        drawBreakChoice();
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.addView(label("Last 7 days", 16, text, true), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView clear = label("Clear", 14, 0xFF3D7BFF, true);
+        clear.setPadding(dp(14), dp(8), dp(14), dp(8));
+        clear.setOnClickListener(v -> clearHistory());
+        header.addView(clear);
+        add(timerPage, header, -2, 24);
+        add(timerPage, label("Tap a shift to edit or delete it.", 13, mute, false), -2, 0);
         week = column();
         add(timerPage, week, -2, 0);
         // Sections slide up one after another when the app opens.
@@ -153,6 +186,32 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+        }
+        handleIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIntent(intent);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (breakDialog != null) breakDialog.dismiss();
+        super.onDestroy();
+    }
+
+    /** Tapping a break notification opens the matching water or stretch scene. */
+    private void handleIntent(Intent intent) {
+        int k = intent.getIntExtra("break_k", 0);
+        if (k <= 0) return;
+        long in = intent.getLongExtra("in", 0);
+        intent.removeExtra("break_k");
+        if (in != 0 && in == Store.inTime(this)) {
+            markBreak(in, k);
+            showBreak(k, false);
         }
     }
 
@@ -240,6 +299,66 @@ public class MainActivity extends Activity {
         todoTab.setBackground(todo ? round(18, 0xFF3D7BFF) : null);
         timerTab.setTextColor(todo ? mute : 0xFFFFFFFF);
         todoTab.setTextColor(todo ? 0xFFFFFFFF : mute);
+    }
+
+    private void drawBreakChoice() {
+        boolean on = Store.prefs(this).getBoolean("breaks", true);
+        breakButton.setText(on ? "\uD83D\uDCA7 Hourly breaks: on" : "Hourly breaks: off");
+        breakButton.setBackground(round(14, on ? 0xFF3D7BFF : card));
+        breakButton.setTextColor(on ? 0xFFFFFFFF : text);
+    }
+
+    private void markBreak(long in, int k) {
+        Store.prefs(this).edit().putLong("breakIn", in).putInt("breakK", k).apply();
+    }
+
+    private int lastBreak(long in) {
+        return Store.prefs(this).getLong("breakIn", 0) == in
+                ? Store.prefs(this).getInt("breakK", 0) : 0;
+    }
+
+    /** Odd hours are water breaks, even hours are stretch breaks. */
+    private void showBreak(int k, boolean preview) {
+        if (breakDialog != null && breakDialog.isShowing()) return;
+        boolean water = k % 2 == 1;
+        LinearLayout box = column();
+        box.setBackgroundColor(card);
+        box.setPadding(dp(20), dp(20), dp(20), dp(8));
+        box.addView(new BreakView(this, water), new LinearLayout.LayoutParams(-1, dp(230)));
+        TextView title = label(water ? "Water break \uD83D\uDCA7" : "Stretch break \uD83E\uDDD8", 20, text, true);
+        title.setGravity(Gravity.CENTER);
+        add(box, title, -2, 12);
+        String since = preview ? "This is how your hourly reminder looks. "
+                : "It has been " + k + (k == 1 ? " hour" : " hours") + " since you logged in. ";
+        TextView message = label(since + (water ? "Drink a glass of water."
+                : "Stand up, reach high and lean side to side."), 15, mute, false);
+        message.setGravity(Gravity.CENTER);
+        add(box, message, -2, 6);
+        breakDialog = new AlertDialog.Builder(this).setView(box)
+                .setPositiveButton("Done, thanks!", null).create();
+        breakDialog.show();
+    }
+
+    private void drawBreaks(long in, boolean working) {
+        boolean on = Store.prefs(this).getBoolean("breaks", true);
+        long now = System.currentTimeMillis();
+        int next = working ? Store.nextBreak(in, now) : 0;
+        if (!working || !on || next * Store.HOUR >= DAY) {
+            nextBreak.setVisibility(View.GONE);
+            return;
+        }
+        long s = Math.max(0, (in + next * Store.HOUR - now + 999) / 1000);
+        nextBreak.setText((next % 2 == 1 ? "\uD83D\uDCA7 Water break in " : "\uD83E\uDDD8 Stretch break in ")
+                + String.format(Locale.US, "%d:%02d", s / 60, s % 60));
+        nextBreak.setVisibility(View.VISIBLE);
+
+        // The app is open as the hour passes: show the scene right away.
+        long elapsed = now - in;
+        int due = (int) (elapsed / Store.HOUR);
+        if (due >= 1 && due != 6 && elapsed - due * Store.HOUR < 15 * 60 * 1000L && lastBreak(in) < due) {
+            markBreak(in, due);
+            showBreak(due, false);
+        }
     }
 
     private void drawMute() {
@@ -489,6 +608,7 @@ public class MainActivity extends Activity {
             inValue.setText(clock(in) + "\n" + Store.day(in));
             outValue.setText(clock(end) + "\n" + Store.day(end));
         }
+        drawBreaks(in, working);
         drawHistory(in);
         drawTasks();
     }
@@ -526,7 +646,175 @@ public class MainActivity extends Activity {
 
             boolean full = e[1] != 0 && e[1] - e[0] >= Store.SIX_HOURS;
             row.addView(label(total, 15, full ? 0xFF1FB67A : 0xFF3D7BFF, true));
+            row.setOnClickListener(v -> entryMenu(e));
             add(week, row, -2, 8);
         }
+    }
+
+    private void entryMenu(long[] e) {
+        boolean current = e[0] == Store.inTime(this);
+        List<String> items = new ArrayList<>();
+        items.add("Edit In time");
+        if (!current) items.add(e[1] == 0 ? "Add Out time" : "Edit Out time");
+        items.add(current ? "Delete (stops the timer)" : "Delete");
+        new AlertDialog.Builder(this)
+                .setTitle(Store.day(e[0]) + "  " + clock(e[0]))
+                .setItems(items.toArray(new String[0]), (dialog, which) -> {
+                    String pick = items.get(which);
+                    if (pick.startsWith("Edit In")) {
+                        pickMoment(e[0], in -> changeEntry(e, in, e[1], current));
+                    } else if (pick.contains("Out time")) {
+                        pickMoment(e[1] != 0 ? e[1] : e[0], out -> changeEntry(e, e[0], out, current));
+                    } else {
+                        new AlertDialog.Builder(this)
+                                .setMessage(current ? "Delete this shift? The timer will stop."
+                                        : "Delete this shift?")
+                                .setPositiveButton("Delete", (d2, w2) -> {
+                                    Store.delete(this, e[0]);
+                                    draw();
+                                })
+                                .setNegativeButton("Keep", null)
+                                .show();
+                    }
+                })
+                .show();
+    }
+
+    private void changeEntry(long[] e, long in, long out, boolean current) {
+        long now = System.currentTimeMillis();
+        if (in > now) {
+            toast("The In time can't be in the future.");
+        } else if (out != 0 && out > now) {
+            toast("The Out time can't be in the future.");
+        } else if (out != 0 && out <= in) {
+            toast("The Out time must be after the In time.");
+        } else if (out != 0 && out - in > DAY) {
+            toast("A shift can't be longer than 24 hours.");
+        } else if (current && now - in >= DAY) {
+            toast("That In time is more than 24 hours ago.");
+        } else {
+            Store.change(this, e[0], in, out);
+            draw();
+            toast("Saved.");
+        }
+    }
+
+    /** Any date up to today, then a time. */
+    private void pickMoment(long initial, LongConsumer done) {
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(initial);
+        DatePickerDialog dialog = new DatePickerDialog(this, (view, year, month, date) ->
+                new TimePickerDialog(this, (tv, hour, minute) -> {
+                    Calendar r = Calendar.getInstance();
+                    r.set(year, month, date, hour, minute, 0);
+                    r.set(Calendar.MILLISECOND, 0);
+                    done.accept(r.getTimeInMillis());
+                }, c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE), false).show(),
+                c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH));
+        dialog.getDatePicker().setMaxDate(System.currentTimeMillis());
+        dialog.show();
+    }
+
+    private void clearHistory() {
+        long running = Store.inTime(this);
+        int past = 0;
+        for (long[] e : Store.history(this)) if (e[0] != running) past++;
+        if (past == 0) {
+            toast("No past shifts to clear.");
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setMessage("Clear " + past + (past == 1 ? " past shift?" : " past shifts?")
+                        + (running != 0 ? " Your running shift stays." : ""))
+                .setPositiveButton("Clear", (d2, w2) -> {
+                    Store.clearPast(this);
+                    draw();
+                })
+                .setNegativeButton("Keep", null)
+                .show();
+    }
+
+    private static final String[][] PRIVACY = {
+        {"1. Your data stays on your phone",
+         "Office Timer keeps your In and Out times for the last 7 days, your to-do tasks and reminders, and your settings (theme, puppy sound, hourly breaks) in the app's private storage on this phone. There is no account, no sign-in and no server. The developer cannot see your data."},
+        {"2. No internet",
+         "The app has no permission to use the internet, so it cannot send your timings, tasks or anything else anywhere. It has no ads and no trackers."},
+        {"3. Permissions we ask for",
+         "Notifications: to tell you when 6 hours are complete, for to-do reminders, and for the hourly water and stretch breaks. Alarms: so those reminders arrive on time, even when the app is closed. Start after restart: so your reminders are set again when the phone restarts. The app never asks for your contacts, location, camera, photos or microphone."},
+        {"4. Sounds",
+         "The puppy sounds are made by the app on your phone. Nothing is recorded."},
+        {"5. You are in control",
+         "Tap any shift under Last 7 days to edit or delete it, or tap Clear to remove all past shifts. Delete a task with its ✕ button. Uninstalling the app, or clearing its storage in Android settings, removes everything. If Android backup is on for your phone, Android may keep a copy in your own Google account backup."},
+        {"6. Changes",
+         "If a future version changes how your data is handled, this page will be updated in that version."}};
+
+    private static final String[][] DISCLAIMER = {
+        {"1. Not your official attendance record",
+         "Office Timer is a personal helper. It counts 6 hours from the In time you enter. It is not connected to your company's attendance, HR or payroll system, so always follow your company's official record for working hours."},
+        {"2. Reminders can be late",
+         "Reminders depend on your phone. Battery saver, Do Not Disturb, blocked notifications, or a phone maker's app-closing settings can delay or hide them. Please allow notifications and alarms for this app, and keep your own backup alarm on important days."},
+        {"3. Check your times",
+         "The countdown is only as correct as the In time you enter and your phone's clock. If you change the time, date or time zone on your phone, the countdown can be off."},
+        {"4. Breaks are friendly nudges",
+         "Water and stretch reminders are general wellbeing tips, not medical advice. Do what feels right for your body, and follow your doctor's advice if you have a health condition."},
+        {"5. Provided as is",
+         "The app is provided as is, without any promise that it will always work. The developer is not responsible for missed reminders, wrong time entries or lost data."}};
+
+    private LinearLayout footer() {
+        LinearLayout f = column();
+        f.setGravity(Gravity.CENTER_HORIZONTAL);
+        View rule = new View(this);
+        rule.setBackgroundColor(line);
+        add(f, rule, 1, 0);
+
+        add(f, label("Made with ❤️ for shift workers", 14, mute, false), -2, 16);
+        LinearLayout links = new LinearLayout(this);
+        links.setGravity(Gravity.CENTER);
+        links.addView(link("Privacy Policy", true));
+        links.addView(label("•", 14, mute, false));
+        links.addView(link("Disclaimer", false));
+        add(f, links, -2, 4);
+
+        String about = "Office Timer";
+        try {
+            about += " v" + getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            // version is only a label
+        }
+        add(f, label(about + "  •  Your data stays on this phone", 12, mute, false), -2, 0);
+        for (int i = 0; i < f.getChildCount(); i++) {
+            View v = f.getChildAt(i);
+            if (v instanceof TextView) ((TextView) v).setGravity(Gravity.CENTER);
+        }
+        return f;
+    }
+
+    private TextView link(String name, boolean privacy) {
+        TextView t = label(name, 14, 0xFF3D7BFF, true);
+        t.setPaintFlags(t.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
+        t.setPadding(dp(14), dp(10), dp(14), dp(10));
+        t.setOnClickListener(v -> showPolicy(privacy));
+        return t;
+    }
+
+    private void showPolicy(boolean privacy) {
+        LinearLayout box = column();
+        box.setBackgroundColor(card);
+        box.setPadding(dp(20), dp(12), dp(20), dp(8));
+        box.addView(label(privacy ? "Effective December 2026" : "A personal helper for shift workers",
+                13, mute, false));
+        for (String[] part : privacy ? PRIVACY : DISCLAIMER) {
+            add(box, label(part[0], 16, text, true), -2, 16);
+            TextView body = label(part[1], 14, mute, false);
+            body.setLineSpacing(dp(2), 1f);
+            add(box, body, -2, 4);
+        }
+        ScrollView sv = new ScrollView(this);
+        sv.addView(box);
+        new AlertDialog.Builder(this)
+                .setTitle(privacy ? "Privacy Policy" : "Disclaimer")
+                .setView(sv)
+                .setPositiveButton(privacy ? "Got it" : "Close", null)
+                .show();
     }
 }
