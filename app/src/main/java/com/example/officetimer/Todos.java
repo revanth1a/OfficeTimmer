@@ -20,6 +20,7 @@ class Todos {
         int id;
         String title;
         boolean daily;
+        boolean phoneAlarm;   // an alarm was also added to the Clock app
         int minute = -1;      // reminder as minutes after midnight, -1 for none
         long at;              // reminder time of a one-time task
         String doneOn = "";   // date it was ticked, empty if not ticked
@@ -46,6 +47,7 @@ class Todos {
                 t.minute = o.getInt("minute");
                 t.at = o.getLong("at");
                 t.doneOn = o.getString("doneOn");
+                t.phoneAlarm = o.optBoolean("phoneAlarm", false);
                 list.add(t);
             }
         } catch (JSONException e) {
@@ -59,7 +61,8 @@ class Todos {
         try {
             for (Task t : list) {
                 a.put(new JSONObject().put("id", t.id).put("title", t.title).put("daily", t.daily)
-                        .put("minute", t.minute).put("at", t.at).put("doneOn", t.doneOn));
+                        .put("minute", t.minute).put("at", t.at).put("doneOn", t.doneOn)
+                        .put("phoneAlarm", t.phoneAlarm));
             }
         } catch (JSONException e) {
             return;
@@ -67,7 +70,7 @@ class Todos {
         Store.prefs(c).edit().putString("todos", a.toString()).apply();
     }
 
-    static void add(Context c, String title, boolean daily, int minute) {
+    static Task add(Context c, String title, boolean daily, int minute) {
         Task t = new Task();
         t.id = Store.prefs(c).getInt("nextTodo", 1);
         Store.prefs(c).edit().putInt("nextTodo", t.id + 1).apply();
@@ -79,6 +82,13 @@ class Todos {
         list.add(t);
         save(c, list);
         schedule(c, t);
+        return t;
+    }
+
+    static void markPhoneAlarm(Context c, int id) {
+        List<Task> list = load(c);
+        for (Task t : list) if (t.id == id) t.phoneAlarm = true;
+        save(c, list);
     }
 
     /** Ticks or unticks. Returns true when this finished the last open task. */

@@ -29,6 +29,8 @@ public class BreakReceiver extends BroadcastReceiver {
                 .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle(water ? "Water break 💧" : "Stretch break 🧘")
                 .setContentText(since + (water ? "Drink a glass of water." : "Stand up and stretch your body."))
+                .setCategory(Notification.CATEGORY_ALARM)
+                .setFullScreenIntent(open, true)
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build());

@@ -18,6 +18,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.AlarmClock;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -46,9 +47,8 @@ public class MainActivity extends Activity {
     private LinearLayout week, timerPage, todoPage, tasks;
     private TextView timerTab, todoTab, muteButton, dailyChoice, remindChoice, progressText;
     private PuppyView todoPuppy;
-    private TextView breakButton, nextBreak;
+    private TextView breakButton;
     private AlertDialog breakDialog;
-    private int previewBreak;
     private EditText input;
     private boolean newDaily;
     private int newMinute = -1;
@@ -116,10 +116,6 @@ public class MainActivity extends Activity {
         walk.setClipToOutline(true);
         add(timerPage, walk, dp(104), 4);
 
-        nextBreak = label("", 14, mute, false);
-        nextBreak.setGravity(Gravity.CENTER);
-        add(timerPage, nextBreak, -2, 10);
-
         LinearLayout times = new LinearLayout(this);
         inValue = timeCard(times, "IN", 0);
         outValue = timeCard(times, "LOGOUT AT", 12);
@@ -133,25 +129,20 @@ public class MainActivity extends Activity {
         puppy.colors(mute);
         puppy.setBackground(round(18, card));
         add(timerPage, puppy, dp(170), 16);
-        muteButton = button(timerPage, "", false, v -> {
+        LinearLayout switches = new LinearLayout(this);
+        muteButton = chip(switches, 0, v -> {
             boolean off = !Store.prefs(this).getBoolean("mute", false);
             Store.prefs(this).edit().putBoolean("mute", off).apply();
             drawMute();
         });
-        drawMute();
-
-        LinearLayout breakRow = new LinearLayout(this);
-        breakButton = chip(breakRow, 0, v -> {
+        breakButton = chip(switches, 10, v -> {
             boolean on = !Store.prefs(this).getBoolean("breaks", true);
             Store.prefs(this).edit().putBoolean("breaks", on).apply();
             Store.scheduleBreak(this, 0);
             drawBreakChoice();
-            draw();
         });
-        TextView preview = chip(breakRow, 10, v -> showBreak(previewBreak++ % 2 + 1, true));
-        preview.setText("\u25B6 Preview");
-        preview.setBackground(round(14, card));
-        add(timerPage, breakRow, -2, 12);
+        add(timerPage, switches, -2, 12);
+        drawMute();
         drawBreakChoice();
 
         LinearLayout header = new LinearLayout(this);
@@ -211,7 +202,11 @@ public class MainActivity extends Activity {
         intent.removeExtra("break_k");
         if (in != 0 && in == Store.inTime(this)) {
             markBreak(in, k);
-            showBreak(k, false);
+            if (Build.VERSION.SDK_INT >= 27) { // let the scene show over the lock screen
+                setShowWhenLocked(true);
+                setTurnScreenOn(true);
+            }
+            showBreak(k);
         }
     }
 
@@ -303,7 +298,7 @@ public class MainActivity extends Activity {
 
     private void drawBreakChoice() {
         boolean on = Store.prefs(this).getBoolean("breaks", true);
-        breakButton.setText(on ? "\uD83D\uDCA7 Hourly breaks: on" : "Hourly breaks: off");
+        breakButton.setText(on ? "💧 Breaks: on" : "💧 Breaks: off");
         breakButton.setBackground(round(14, on ? 0xFF3D7BFF : card));
         breakButton.setTextColor(on ? 0xFFFFFFFF : text);
     }
@@ -318,52 +313,38 @@ public class MainActivity extends Activity {
     }
 
     /** Odd hours are water breaks, even hours are stretch breaks. */
-    private void showBreak(int k, boolean preview) {
+    private void showBreak(int k) {
         if (breakDialog != null && breakDialog.isShowing()) return;
         boolean water = k % 2 == 1;
         LinearLayout box = column();
         box.setBackgroundColor(card);
         box.setPadding(dp(20), dp(20), dp(20), dp(8));
         box.addView(new BreakView(this, water), new LinearLayout.LayoutParams(-1, dp(230)));
-        TextView title = label(water ? "Water break \uD83D\uDCA7" : "Stretch break \uD83E\uDDD8", 20, text, true);
-        title.setGravity(Gravity.CENTER);
-        add(box, title, -2, 12);
-        String since = preview ? "This is how your hourly reminder looks. "
-                : "It has been " + k + (k == 1 ? " hour" : " hours") + " since you logged in. ";
-        TextView message = label(since + (water ? "Drink a glass of water."
-                : "Stand up, reach high and lean side to side."), 15, mute, false);
+        TextView message = label(water ? "Time for a glass of water" : "Time to stand up and stretch",
+                18, text, true);
         message.setGravity(Gravity.CENTER);
-        add(box, message, -2, 6);
+        add(box, message, -2, 12);
         breakDialog = new AlertDialog.Builder(this).setView(box)
                 .setPositiveButton("Done, thanks!", null).create();
         breakDialog.show();
     }
 
+    /** When the app is open as an hour passes, the scene pops up by itself. */
     private void drawBreaks(long in, boolean working) {
-        boolean on = Store.prefs(this).getBoolean("breaks", true);
-        long now = System.currentTimeMillis();
-        int next = working ? Store.nextBreak(in, now) : 0;
-        if (!working || !on || next * Store.HOUR >= DAY) {
-            nextBreak.setVisibility(View.GONE);
-            return;
-        }
-        long s = Math.max(0, (in + next * Store.HOUR - now + 999) / 1000);
-        nextBreak.setText((next % 2 == 1 ? "\uD83D\uDCA7 Water break in " : "\uD83E\uDDD8 Stretch break in ")
-                + String.format(Locale.US, "%d:%02d", s / 60, s % 60));
-        nextBreak.setVisibility(View.VISIBLE);
-
-        // The app is open as the hour passes: show the scene right away.
-        long elapsed = now - in;
+        if (!working || !Store.prefs(this).getBoolean("breaks", true)) return;
+        long elapsed = System.currentTimeMillis() - in;
         int due = (int) (elapsed / Store.HOUR);
         if (due >= 1 && due != 6 && elapsed - due * Store.HOUR < 15 * 60 * 1000L && lastBreak(in) < due) {
             markBreak(in, due);
-            showBreak(due, false);
+            showBreak(due);
         }
     }
 
     private void drawMute() {
-        boolean off = Store.prefs(this).getBoolean("mute", false);
-        muteButton.setText(off ? "\uD83D\uDD07 Puppy sound off" : "\uD83D\uDD0A Puppy sound on");
+        boolean on = !Store.prefs(this).getBoolean("mute", false);
+        muteButton.setText(on ? "🔊 Sound: on" : "🔇 Sound: off");
+        muteButton.setBackground(round(14, on ? 0xFF3D7BFF : card));
+        muteButton.setTextColor(on ? 0xFFFFFFFF : text);
     }
 
     private void buildTodoPage() {
@@ -441,7 +422,11 @@ public class MainActivity extends Activity {
             toast("Type a task first.");
             return;
         }
-        Todos.add(this, title, newDaily, newMinute);
+        Todos.Task added = Todos.add(this, title, newDaily, newMinute);
+        if (newMinute >= 0 && setPhoneAlarm(title, newMinute, newDaily)) {
+            Todos.markPhoneAlarm(this, added.id);
+            toast("Alarm set for " + minuteText(newMinute) + " in your Clock app.");
+        }
         input.setText("");
         newDaily = false;
         newMinute = -1;
@@ -482,6 +467,7 @@ public class MainActivity extends Activity {
             delete.setOnClickListener(v -> new AlertDialog.Builder(this)
                     .setMessage("Delete \"" + t.title + "\"?")
                     .setPositiveButton("Delete", (dialog, which) -> {
+                        if (t.phoneAlarm) deletePhoneAlarm(t.title);
                         Todos.remove(this, t.id);
                         drawTasks();
                     })
@@ -760,6 +746,38 @@ public class MainActivity extends Activity {
         {"5. Provided as is",
          "The app is provided as is, without any promise that it will always work. The developer is not responsible for missed reminders, wrong time entries or lost data."}};
 
+    /** Adds a real alarm to the phone's Clock app. Returns false if the Clock app can't take it. */
+    private boolean setPhoneAlarm(String title, int minute, boolean daily) {
+        Intent alarm = new Intent(AlarmClock.ACTION_SET_ALARM)
+                .putExtra(AlarmClock.EXTRA_HOUR, minute / 60)
+                .putExtra(AlarmClock.EXTRA_MINUTES, minute % 60)
+                .putExtra(AlarmClock.EXTRA_MESSAGE, title)
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, true);
+        if (daily) {
+            alarm.putIntegerArrayListExtra(AlarmClock.EXTRA_DAYS,
+                    new ArrayList<>(Arrays.asList(1, 2, 3, 4, 5, 6, 7)));
+        }
+        try {
+            startActivity(alarm);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Best effort. Some Clock apps ignore this, so the alarm may need deleting there. */
+    private void deletePhoneAlarm(String title) {
+        if (Build.VERSION.SDK_INT < 31) return;
+        try {
+            startActivity(new Intent(AlarmClock.ACTION_DELETE_ALARM)
+                    .putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE, AlarmClock.ALARM_SEARCH_MODE_LABEL)
+                    .putExtra(AlarmClock.EXTRA_MESSAGE, title)
+                    .putExtra(AlarmClock.EXTRA_SKIP_UI, true));
+        } catch (Exception e) {
+            // the alarm stays in the Clock app
+        }
+    }
+
     private LinearLayout footer() {
         LinearLayout f = column();
         f.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -767,13 +785,12 @@ public class MainActivity extends Activity {
         rule.setBackgroundColor(line);
         add(f, rule, 1, 0);
 
-        add(f, label("Made with ❤️ for shift workers", 14, mute, false), -2, 16);
         LinearLayout links = new LinearLayout(this);
         links.setGravity(Gravity.CENTER);
         links.addView(link("Privacy Policy", true));
         links.addView(label("•", 14, mute, false));
         links.addView(link("Disclaimer", false));
-        add(f, links, -2, 4);
+        add(f, links, -2, 16);
 
         String about = "Office Timer";
         try {
