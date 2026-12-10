@@ -769,7 +769,7 @@ public class MainActivity extends Activity {
     private void deletePhoneAlarm(String title) {
         if (Build.VERSION.SDK_INT < 31) return;
         try {
-            startActivity(new Intent(AlarmClock.ACTION_DELETE_ALARM)
+            startActivity(new Intent("android.intent.action.DELETE_ALARM")
                     .putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE, AlarmClock.ALARM_SEARCH_MODE_LABEL)
                     .putExtra(AlarmClock.EXTRA_MESSAGE, title)
                     .putExtra(AlarmClock.EXTRA_SKIP_UI, true));
