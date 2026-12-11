@@ -15,6 +15,7 @@ import java.util.Locale;
 /** Saved data (current In time and the last 7 days) and the 6-hour alarm. */
 class Store {
     static final long HOUR = 60 * 60 * 1000L;
+    static final long BREAK = 45 * 60 * 1000L; // stretch, then water, then stretch...
     static final long SIX_HOURS = 6 * HOUR;
     static final long DAY = 24 * HOUR;
 
@@ -98,10 +99,10 @@ class Store {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    /** Next hourly break, counted in hours since In. The 6-hour mark has its own alert. */
+    /** Next break, counted in 45-minute steps since In. The 6-hour mark has its own alert. */
     static int nextBreak(long in, long now) {
-        int k = (int) ((now - in) / HOUR) + 1;
-        return k == 6 ? 7 : k;
+        int k = (int) ((now - in) / BREAK) + 1;
+        return k == 8 ? 9 : k; // 8 x 45 min is the 6-hour mark
     }
 
     /** Sets the alarm for the next water or stretch break, after break number {@code after}. */
@@ -111,8 +112,8 @@ class Store {
         long in = inTime(c);
         if (in == 0 || !prefs(c).getBoolean("breaks", true) || !Plans.breaksAllowed(c, in)) return;
         int k = Math.max(after + 1, nextBreak(in, System.currentTimeMillis()));
-        if (k == 6) k = 7;
-        long when = in + k * HOUR;
+        if (k == 8) k = 9;
+        long when = in + k * BREAK;
         if (when - in >= DAY) return;
         PendingIntent pi = PendingIntent.getBroadcast(c, 3,
                 new Intent(c, BreakReceiver.class).putExtra("in", in).putExtra("k", k),

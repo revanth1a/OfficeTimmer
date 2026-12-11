@@ -18,14 +18,16 @@ public class BreakReceiver extends BroadcastReceiver {
         if (in == 0 || in != intent.getLongExtra("in", 0) || k < 1) return;
         if (!Plans.breaksAllowed(c, in)) return; // work-from-home day
 
-        boolean water = k % 2 == 1;
+        boolean water = k % 2 == 0; // 1st is stretch, 2nd is water, and so on
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(
                 "breaks", "Water and stretch breaks", NotificationManager.IMPORTANCE_HIGH));
         PendingIntent open = PendingIntent.getActivity(c, 100 + k,
                 new Intent(c, MainActivity.class).putExtra("break_k", k).putExtra("in", in),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        String since = "It has been " + k + (k == 1 ? " hour" : " hours") + " since you logged in. ";
+        long mins = k * 45L;
+        String span = ((mins >= 60 ? mins / 60 + "h " : "") + (mins % 60 != 0 ? mins % 60 + "m" : "")).trim();
+        String since = "It has been " + span + " since you logged in. ";
         nm.notify(2000 + k, new Notification.Builder(c, "breaks")
                 .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle(water ? "Water break 💧" : "Stretch break 🧘")

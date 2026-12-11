@@ -335,10 +335,10 @@ public class MainActivity extends Activity {
                 ? Store.prefs(this).getInt("breakK", 0) : 0;
     }
 
-    /** Odd hours are water breaks, even hours are stretch breaks. */
+    /** Every 45 minutes: stretch first, then water, then stretch again. */
     private void showBreak(int k) {
         if (breakDialog != null && breakDialog.isShowing()) return;
-        boolean water = k % 2 == 1;
+        boolean water = k % 2 == 0;
         LinearLayout box = column();
         box.setBackgroundColor(card);
         box.setPadding(dp(20), dp(20), dp(20), dp(8));
@@ -352,12 +352,12 @@ public class MainActivity extends Activity {
         breakDialog.show();
     }
 
-    /** When the app is open as an hour passes, the scene pops up by itself. */
+    /** When the app is open as 45 minutes pass, the scene pops up by itself. */
     private void drawBreaks(long in, boolean working) {
         if (!working || !Store.prefs(this).getBoolean("breaks", true) || !Plans.breaksAllowed(this, in)) return;
         long elapsed = System.currentTimeMillis() - in;
-        int due = (int) (elapsed / Store.HOUR);
-        if (due >= 1 && due != 6 && elapsed - due * Store.HOUR < 15 * 60 * 1000L && lastBreak(in) < due) {
+        int due = (int) (elapsed / Store.BREAK);
+        if (due >= 1 && due != 8 && elapsed - due * Store.BREAK < 15 * 60 * 1000L && lastBreak(in) < due) {
             markBreak(in, due);
             showBreak(due);
         }
@@ -957,11 +957,11 @@ public class MainActivity extends Activity {
 
     private static final String[][] PRIVACY = {
         {"1. Your data stays on your phone",
-         "Office Timer keeps your In and Out times for every week until you delete them, your weekly shift plans, your to-do tasks and reminders, and your settings (theme, puppy sound, hourly breaks) in the app's private storage on this phone. There is no account, no sign-in and no server. The developer cannot see your data."},
+         "Office Timer keeps your In and Out times for every week until you delete them, your weekly shift plans, your to-do tasks and reminders, and your settings (theme, puppy sound, break reminders) in the app's private storage on this phone. There is no account, no sign-in and no server. The developer cannot see your data."},
         {"2. No internet",
          "The app has no permission to use the internet, so it cannot send your timings, tasks or anything else anywhere. It has no ads and no trackers."},
         {"3. Permissions we ask for",
-         "Notifications: to tell you when 6 hours are complete, to ask you to tap in on office days, for to-do reminders, and for the hourly water and stretch breaks. Alarms: so those reminders arrive on time, even when the app is closed. Start after restart: so your reminders are set again when the phone restarts. The app never asks for your contacts, location, camera, photos or microphone."},
+         "Notifications: to tell you when 6 hours are complete, to ask you to tap in on office days, for to-do reminders, and for the stretch and water breaks every 45 minutes on office days. Alarms: so those reminders arrive on time, even when the app is closed. Start after restart: so your reminders are set again when the phone restarts. The app never asks for your contacts, location, camera, photos or microphone."},
         {"4. Sounds",
          "The puppy sounds are made by the app on your phone. Nothing is recorded."},
         {"5. You are in control",
