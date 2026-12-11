@@ -1,5 +1,7 @@
 name: Build APK
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -14,3 +16,12 @@ jobs:
         with:
           name: OfficeTimer-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(grep -oP "versionName '\K[^']+" app/build.gradle)
+          cp app/build/outputs/apk/debug/app-debug.apk OfficeTimer.apk
+          gh release delete "v$VER" --cleanup-tag -y || true
+          gh release create "v$VER" OfficeTimer.apk --title "Office Timer v$VER" --notes "Download OfficeTimer.apk, open it on your Android phone and tap Install. If Android asks, allow installs from this source." --latest

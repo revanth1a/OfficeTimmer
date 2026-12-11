@@ -961,11 +961,11 @@ public class MainActivity extends Activity {
         {"2. No internet",
          "The app has no permission to use the internet, so it cannot send your timings, tasks or anything else anywhere. It has no ads and no trackers."},
         {"3. Permissions we ask for",
-         "Notifications: to tell you when 6 hours are complete, to ask you to tap in on office days, for to-do reminders, and for the stretch and water breaks every 45 minutes on office days. Alarms: so those reminders arrive on time, even when the app is closed. Start after restart: so your reminders are set again when the phone restarts. The app never asks for your contacts, location, camera, photos or microphone."},
+         "Notifications: to tell you when 6 hours are complete, to ask you to tap in on office days, for to-do reminders, and for the stretch and water breaks every 45 minutes on office days. Alarms: so those reminders arrive on time, even when the app is closed. Clock app alarm: when you ask for a to-do reminder, the app can add an alarm in your phone's Clock app, and it only does this when you set that reminder. Lock screen: break reminders may light up your screen while the phone is locked. Start after restart: so your reminders are set again when the phone restarts. The app never asks for your contacts, location, camera, photos or microphone. Your shift plan, office and work-from-home days, and the tap-in reminders are all worked out on your phone from what you enter. The app does not detect where you are."},
         {"4. Sounds",
          "The puppy sounds are made by the app on your phone. Nothing is recorded."},
         {"5. You are in control",
-         "Open the Shifts tab and tap any shift to edit or delete it, or tap Clear all history to remove every past shift. Delete a task with its ✕ button. Uninstalling the app, or clearing its storage in Android settings, removes everything. If Android backup is on for your phone, Android may keep a copy in your own Google account backup."},
+         "Open the Shifts tab to change a week's shift, switch tap-in alerts on or off, and tap any shift to edit or delete it, or tap Clear all history to remove every past shift. Delete a task with its ✕ button. The Breaks button turns the stretch and water reminders off. Uninstalling the app, or clearing its storage in Android settings, removes everything. If Android backup is on for your phone, Android may keep a copy in your own Google account backup."},
         {"6. Changes",
          "If a future version changes how your data is handled, this page will be updated in that version."}};
 
@@ -976,10 +976,12 @@ public class MainActivity extends Activity {
          "Reminders depend on your phone. Battery saver, Do Not Disturb, blocked notifications, or a phone maker's app-closing settings can delay or hide them. Please allow notifications and alarms for this app, and keep your own backup alarm on important days."},
         {"3. Check your times",
          "The countdown is only as correct as the In time you enter and your phone's clock. If you change the time, date or time zone on your phone, the countdown can be off."},
-        {"4. Breaks are friendly nudges",
-         "Water and stretch reminders are general wellbeing tips, not medical advice. Do what feels right for your body, and follow your doctor's advice if you have a health condition."},
-        {"5. Provided as is",
-         "The app is provided as is, without any promise that it will always work. The developer is not responsible for missed reminders, wrong time entries or lost data."}};
+        {"4. Shifts and tap-in reminders",
+         "Your weekly shift, office days and work-from-home days are whatever you enter. The app does not check that you are really in the office, and the \"office days done\" count is only a personal tracker based on shifts of 6 hours or more that you log. Tap-in reminders are sent only on days you mark as office days, and a reminder does not log you in unless you tap Tap in now."},
+        {"5. Breaks are friendly nudges",
+         "Stretch and water reminders every 45 minutes on office days are general wellbeing tips, not medical advice. Do what feels right for your body, and follow your doctor's advice if you have a health condition."},
+        {"6. Provided as is",
+         "The app is free and provided as is, without any promise that it will always work. The developer is not responsible for missed reminders, wrong time entries or lost data."}};
 
     /** Adds a real alarm to the phone's Clock app. Returns false if the Clock app can't take it. */
     private boolean setPhoneAlarm(String title, int minute, boolean daily) {
