@@ -44,7 +44,11 @@ public class MainActivity extends Activity {
     private RingView ring;
     private WalkView walk;
     private TextView inValue, outValue, inNow, enter, logout;
-    private LinearLayout week, timerPage, todoPage, tasks;
+    private LinearLayout weekPage, timerPage, todoPage, tasks, planCard, dayList;
+    private DotsView summaryDots, weekDots;
+    private TextView summaryText, todayText, weekTitle, weekSub, weekProgress, weekTab;
+    private long weekShown;
+    private String shownWeek;
     private TextView timerTab, todoTab, muteButton, dailyChoice, remindChoice, progressText;
     private PuppyView todoPuppy;
     private TextView breakButton;
@@ -53,7 +57,6 @@ public class MainActivity extends Activity {
     private boolean newDaily;
     private int newMinute = -1;
     private String shownTasks;
-    private String shownHistory;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -97,12 +100,15 @@ public class MainActivity extends Activity {
         LinearLayout tabs = new LinearLayout(this);
         tabs.setBackground(round(22, card));
         tabs.setPadding(dp(4), dp(4), dp(4), dp(4));
-        timerTab = tab(tabs, "Timer", false);
-        todoTab = tab(tabs, "To-do", true);
+        timerTab = tab(tabs, "Timer", 0);
+        weekTab = tab(tabs, "Week", 1);
+        todoTab = tab(tabs, "To-do", 2);
         add(page, tabs, -2, 16);
         timerPage = column();
+        weekPage = column();
         todoPage = column();
         add(page, timerPage, -2, 0);
+        add(page, weekPage, -2, 0);
         add(page, todoPage, -2, 0);
         add(page, footer(), -2, 28);
 
@@ -126,6 +132,24 @@ public class MainActivity extends Activity {
         enter = button(timerPage, "", false, v -> pickDate());
         logout = button(timerPage, "Log out", true, v -> { Store.logout(this); draw(); });
 
+        LinearLayout summary = column();
+        summary.setBackground(round(18, card));
+        summary.setPadding(dp(16), dp(14), dp(16), dp(14));
+        summary.setOnClickListener(v -> {
+            Store.prefs(this).edit().putInt("tab", 1).apply();
+            showTab(1);
+        });
+        summary.addView(label("THIS WEEK", 12, mute, true));
+        summaryDots = new DotsView(this);
+        add(summary, summaryDots, dp(64), 4);
+        summaryText = label("", 16, text, true);
+        summaryText.setGravity(Gravity.CENTER);
+        add(summary, summaryText, -2, 2);
+        todayText = label("", 13, mute, false);
+        todayText.setGravity(Gravity.CENTER);
+        add(summary, todayText, -2, 4);
+        add(timerPage, summary, -2, 16);
+
         PuppyView puppy = new PuppyView(this);
         puppy.colors(mute);
         puppy.setBackground(round(18, card));
@@ -146,17 +170,8 @@ public class MainActivity extends Activity {
         drawMute();
         drawBreakChoice();
 
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(label("Last 7 days", 16, text, true), new LinearLayout.LayoutParams(0, -2, 1));
-        TextView clear = label("Clear", 14, 0xFF3D7BFF, true);
-        clear.setPadding(dp(14), dp(8), dp(14), dp(8));
-        clear.setOnClickListener(v -> clearHistory());
-        header.addView(clear);
-        add(timerPage, header, -2, 24);
-        add(timerPage, label("Tap a shift to edit or delete it.", 13, mute, false), -2, 0);
-        week = column();
-        add(timerPage, week, -2, 0);
+        weekShown = Plans.weekStart(System.currentTimeMillis());
+        buildWeekPage();
         // Sections slide up one after another when the app opens.
         for (int i = 0; i < timerPage.getChildCount(); i++) {
             View v = timerPage.getChildAt(i);
@@ -166,7 +181,7 @@ public class MainActivity extends Activity {
         }
 
         buildTodoPage();
-        showTab(Store.prefs(this).getBoolean("todoTab", false));
+        showTab(Store.prefs(this).getInt("tab", Store.prefs(this).getBoolean("todoTab", false) ? 2 : 0));
         page.setLayoutTransition(new LayoutTransition());
         todoPage.setLayoutTransition(new LayoutTransition());
 
@@ -179,6 +194,7 @@ public class MainActivity extends Activity {
                 != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
         }
+        Plans.scheduleNext(this); // keeps tap-in reminders alive after an update
         handleIntent(getIntent());
     }
 
@@ -276,25 +292,31 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    private TextView tab(LinearLayout row, String name, boolean todo) {
+    private TextView tab(LinearLayout row, String name, int index) {
         TextView t = label(name, 15, mute, true);
         t.setGravity(Gravity.CENTER);
         t.setPadding(0, dp(10), 0, dp(10));
         t.setOnClickListener(v -> {
-            Store.prefs(this).edit().putBoolean("todoTab", todo).apply();
-            showTab(todo);
+            Store.prefs(this).edit().putInt("tab", index).apply();
+            showTab(index);
         });
         row.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         return t;
     }
 
-    private void showTab(boolean todo) {
-        timerPage.setVisibility(todo ? View.GONE : View.VISIBLE);
-        todoPage.setVisibility(todo ? View.VISIBLE : View.GONE);
-        timerTab.setBackground(todo ? null : round(18, 0xFF3D7BFF));
-        todoTab.setBackground(todo ? round(18, 0xFF3D7BFF) : null);
-        timerTab.setTextColor(todo ? mute : 0xFFFFFFFF);
-        todoTab.setTextColor(todo ? 0xFFFFFFFF : mute);
+    private void showTab(int index) {
+        timerPage.setVisibility(index == 0 ? View.VISIBLE : View.GONE);
+        weekPage.setVisibility(index == 1 ? View.VISIBLE : View.GONE);
+        todoPage.setVisibility(index == 2 ? View.VISIBLE : View.GONE);
+        TextView[] tabs = {timerTab, weekTab, todoTab};
+        for (int i = 0; i < tabs.length; i++) {
+            tabs[i].setBackground(i == index ? round(18, 0xFF3D7BFF) : null);
+            tabs[i].setTextColor(i == index ? 0xFFFFFFFF : mute);
+        }
+        if (index == 1) {
+            shownWeek = null;
+            drawWeek();
+        }
     }
 
     private void drawBreakChoice() {
@@ -332,7 +354,7 @@ public class MainActivity extends Activity {
 
     /** When the app is open as an hour passes, the scene pops up by itself. */
     private void drawBreaks(long in, boolean working) {
-        if (!working || !Store.prefs(this).getBoolean("breaks", true)) return;
+        if (!working || !Store.prefs(this).getBoolean("breaks", true) || !Plans.breaksAllowed(this, in)) return;
         long elapsed = System.currentTimeMillis() - in;
         int due = (int) (elapsed / Store.HOUR);
         if (due >= 1 && due != 6 && elapsed - due * Store.HOUR < 15 * 60 * 1000L && lastBreak(in) < due) {
@@ -596,46 +618,258 @@ public class MainActivity extends Activity {
             outValue.setText(clock(end) + "\n" + Store.day(end));
         }
         drawBreaks(in, working);
-        drawHistory(in);
+        drawWeekSummary();
+        drawWeek();
         drawTasks();
     }
 
-    private void drawHistory(long current) {
-        List<long[]> list = Store.history(this);
-        StringBuilder key = new StringBuilder().append(current);
-        for (long[] e : list) key.append(Arrays.toString(e));
-        if (key.toString().equals(shownHistory)) return;
-        shownHistory = key.toString();
+    private static final String[] DAY_NAMES = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
 
-        week.removeAllViews();
-        if (list.isEmpty()) add(week, label("Your shifts will appear here.", 14, mute, false), -2, 8);
-        for (long[] e : list) {
-            LinearLayout row = new LinearLayout(this);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setBackground(round(16, card));
-            row.setPadding(dp(16), dp(12), dp(16), dp(12));
+    private static String dayRange(long ws) {
+        SimpleDateFormat f = new SimpleDateFormat("d MMM", Locale.getDefault());
+        return f.format(new Date(ws)) + " – " + f.format(new Date(Plans.addDays(ws, 6)));
+    }
 
-            LinearLayout left = column();
-            left.addView(label(Store.day(e[0]), 15, text, true));
-            String span = clock(e[0]);
-            String total;
-            if (e[1] != 0) {
-                span += " to " + clock(e[1]);
-                long m = (e[1] - e[0]) / 60000;
-                total = m / 60 + "h " + m % 60 + "m";
-            } else if (e[0] == current) {
-                total = "In office";
-            } else {
-                total = "No logout";
+    /** Progress and today's plan on the Timer tab. */
+    private void drawWeekSummary() {
+        long now = System.currentTimeMillis();
+        long ws = Plans.weekStart(now);
+        int done = Plans.officeDays(this, ws);
+        boolean complete = done >= Plans.TARGET;
+        summaryDots.set(done, Plans.TARGET, line, mute);
+        summaryText.setText(complete ? "3 office days complete! 🎉"
+                : done + " of " + Plans.TARGET + " office days done");
+        summaryText.setTextColor(complete ? 0xFF1FB67A : text);
+        Plans.Plan plan = Plans.get(this, ws);
+        char type = Plans.dayType(this, now);
+        String today;
+        if (plan == null) today = "No shift set for this week. Tap to set it.";
+        else if (type == 'O') today = "Today: office day • shift starts " + minuteText(plan.start);
+        else if (type == 'H') today = "Today: work from home 🏠 • no reminders";
+        else today = "Today: day off 🌴";
+        todayText.setText(today);
+        walk.homeNote(type == 'H' ? "Working from home today 🏠"
+                : type == 'X' ? "Day off 🌴" : null);
+    }
+
+    private void buildWeekPage() {
+        LinearLayout nav = new LinearLayout(this);
+        nav.setGravity(Gravity.CENTER_VERTICAL);
+        TextView prev = label("‹", 30, text, true);
+        prev.setPadding(dp(16), 0, dp(16), dp(4));
+        prev.setContentDescription("Previous week");
+        prev.setOnClickListener(v -> moveWeek(-7));
+        nav.addView(prev);
+        LinearLayout mid = column();
+        weekTitle = label("", 18, text, true);
+        weekTitle.setGravity(Gravity.CENTER);
+        weekSub = label("", 13, mute, false);
+        weekSub.setGravity(Gravity.CENTER);
+        mid.addView(weekTitle, new LinearLayout.LayoutParams(-1, -2));
+        mid.addView(weekSub, new LinearLayout.LayoutParams(-1, -2));
+        nav.addView(mid, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView next = label("›", 30, text, true);
+        next.setPadding(dp(16), 0, dp(16), dp(4));
+        next.setContentDescription("Next week");
+        next.setOnClickListener(v -> moveWeek(7));
+        nav.addView(next);
+        add(weekPage, nav, -2, 16);
+
+        LinearLayout progress = column();
+        progress.setBackground(round(18, card));
+        progress.setPadding(dp(16), dp(14), dp(16), dp(14));
+        weekDots = new DotsView(this);
+        add(progress, weekDots, dp(64), 0);
+        weekProgress = label("", 16, text, true);
+        weekProgress.setGravity(Gravity.CENTER);
+        add(progress, weekProgress, -2, 2);
+        add(weekPage, progress, -2, 12);
+
+        planCard = column();
+        planCard.setBackground(round(18, card));
+        planCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+        add(weekPage, planCard, -2, 12);
+
+        add(weekPage, label("Days", 16, text, true), -2, 20);
+        dayList = column();
+        add(weekPage, dayList, -2, 0);
+
+        TextView clear = label("Clear all history", 14, 0xFF3D7BFF, true);
+        clear.setGravity(Gravity.CENTER);
+        clear.setPadding(dp(14), dp(14), dp(14), dp(14));
+        clear.setOnClickListener(v -> clearHistory());
+        add(weekPage, clear, -2, 16);
+    }
+
+    private void moveWeek(int days) {
+        weekShown = Plans.addDays(weekShown, days);
+        shownWeek = null;
+        drawWeek();
+    }
+
+    /** Rebuilds the Week tab, but only when something it shows has changed. */
+    private void drawWeek() {
+        if (weekPage.getVisibility() != View.VISIBLE) return;
+        long now = System.currentTimeMillis();
+        long ws = weekShown, we = Plans.addDays(ws, 7);
+        Plans.Plan plan = Plans.get(this, ws);
+        int done = Plans.officeDays(this, ws);
+        long running = Store.inTime(this);
+        boolean remind = Store.prefs(this).getBoolean("shiftRem", true);
+        StringBuilder key = new StringBuilder().append(ws).append('|').append(done).append('|')
+                .append(running).append('|').append(Plans.dayKey(now)).append('|').append(remind);
+        if (plan != null) key.append(plan.start).append(',').append(plan.hours).append(',').append(plan.days);
+        for (long[] e : Store.history(this)) if (e[0] >= ws && e[0] < we) key.append(Arrays.toString(e));
+        if (key.toString().equals(shownWeek)) return;
+        shownWeek = key.toString();
+
+        long thisWeek = Plans.weekStart(now);
+        weekTitle.setText(dayRange(ws));
+        weekSub.setText(ws == thisWeek ? "This week"
+                : ws == Plans.addDays(thisWeek, 7) ? "Next week"
+                : ws == Plans.addDays(thisWeek, -7) ? "Last week" : "");
+        boolean complete = done >= Plans.TARGET;
+        weekDots.set(done, Plans.TARGET, line, mute);
+        weekProgress.setText(complete ? "3 office days complete! 🎉"
+                : done + " of " + Plans.TARGET + " office days done");
+        weekProgress.setTextColor(complete ? 0xFF1FB67A : text);
+
+        planCard.removeAllViews();
+        if (plan == null) {
+            planCard.addView(label("No shift set for this week", 17, text, true));
+            add(planCard, label("Pick your start time and which days you go to the office.", 14, mute, false), -2, 4);
+            button(planCard, "Set this week's shift", true, v -> editShift(ws));
+        } else {
+            int endMinute = (plan.start + plan.hours * 60) % 1440;
+            planCard.addView(label("Shift  " + minuteText(plan.start) + " – " + minuteText(endMinute), 18, text, true));
+            add(planCard, label(plan.hours + " hours • at least 6 hours in the office on office days", 14, mute, false), -2, 2);
+            LinearLayout chips = new LinearLayout(this);
+            int offices = 0;
+            for (int i = 0; i < 7; i++) {
+                if (plan.days.charAt(i) == 'O') offices++;
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+                if (i > 0) lp.leftMargin = dp(6);
+                chips.addView(dayChip(ws, plan, i), lp);
             }
-            left.addView(label(span, 14, mute, false));
-            row.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
-
-            boolean full = e[1] != 0 && e[1] - e[0] >= Store.SIX_HOURS;
-            row.addView(label(total, 15, full ? 0xFF1FB67A : 0xFF3D7BFF, true));
-            row.setOnClickListener(v -> entryMenu(e));
-            add(week, row, -2, 8);
+            add(planCard, chips, -2, 14);
+            add(planCard, label("🏢 Office   🏠 Home   – Off   •   tap a day to change it", 12, mute, false), -2, 8);
+            if (offices != Plans.TARGET) {
+                add(planCard, label(offices + " office days planned. " + Plans.TARGET + " are needed.", 13, 0xFFE0A030, true), -2, 4);
+            }
+            LinearLayout actions = new LinearLayout(this);
+            TextView edit = chip(actions, 0, v -> editShift(ws));
+            edit.setText("Edit shift time");
+            edit.setBackground(round(14, line));
+            TextView bell = chip(actions, 10, v -> {
+                Store.prefs(this).edit().putBoolean("shiftRem", !remind).apply();
+                Plans.scheduleNext(this);
+                shownWeek = null;
+                drawWeek();
+            });
+            bell.setText(remind ? "🔔 Tap-in alerts: on" : "🔔 Tap-in alerts: off");
+            bell.setBackground(round(14, remind ? 0xFF3D7BFF : line));
+            bell.setTextColor(remind ? 0xFFFFFFFF : text);
+            add(planCard, actions, -2, 12);
         }
+
+        dayList.removeAllViews();
+        String todayKey = Plans.dayKey(now);
+        for (int i = 0; i < 7; i++) {
+            long day = Plans.addDays(ws, i);
+            char type = plan == null ? (char) 0 : plan.days.charAt(i);
+            boolean isToday = Plans.dayKey(day).equals(todayKey);
+            LinearLayout row = column();
+            GradientDrawable shape = round(16, card);
+            if (isToday) shape.setStroke(dp(2), 0xFF3D7BFF);
+            row.setBackground(shape);
+            row.setPadding(dp(16), dp(12), dp(16), dp(12));
+            LinearLayout head = new LinearLayout(this);
+            head.setGravity(Gravity.CENTER_VERTICAL);
+            head.addView(label(Store.day(day) + (isToday ? "  • today" : ""), 15, text, true),
+                    new LinearLayout.LayoutParams(0, -2, 1));
+            head.addView(label(type == 'O' ? "🏢 Office" : type == 'H' ? "🏠 Home"
+                    : type == 'X' ? "Off" : "", 13, mute, false));
+            row.addView(head);
+            List<long[]> shifts = Plans.shiftsOn(this, day);
+            for (long[] e : shifts) row.addView(shiftLine(e, running));
+            if (shifts.isEmpty() && type == 'O') {
+                add(row, label(day < Plans.dayStart(now) ? "No shift recorded" : "Upcoming", 13, mute, false), -2, 4);
+            }
+            add(dayList, row, -2, 8);
+        }
+    }
+
+    private TextView dayChip(long ws, Plans.Plan plan, int i) {
+        char t = plan.days.charAt(i);
+        TextView v = label(DAY_NAMES[i] + "\n" + (t == 'O' ? "🏢" : t == 'H' ? "🏠" : "–"),
+                12, t == 'X' ? mute : 0xFFFFFFFF, true);
+        v.setGravity(Gravity.CENTER);
+        v.setPadding(0, dp(8), 0, dp(8));
+        v.setBackground(round(12, t == 'O' ? 0xFF3D7BFF : t == 'H' ? 0xFF14805A : line));
+        v.setContentDescription(DAY_NAMES[i] + ": " + (t == 'O' ? "office" : t == 'H' ? "work from home" : "day off")
+                + ". Tap to change.");
+        v.setOnClickListener(x -> {
+            Plans.cycleDay(this, ws, i);
+            shownWeek = null;
+            drawWeek();
+        });
+        return v;
+    }
+
+    private View shiftLine(long[] e, long running) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, dp(10), 0, dp(2));
+        String span = clock(e[0]);
+        String total;
+        int color = 0xFF3D7BFF;
+        if (e[1] != 0) {
+            span += " to " + clock(e[1]);
+            long m = (e[1] - e[0]) / 60000;
+            total = m / 60 + "h " + m % 60 + "m";
+            if (e[1] - e[0] >= Store.SIX_HOURS) {
+                color = 0xFF1FB67A;
+                total += " ✓";
+            }
+        } else if (e[0] == running) {
+            total = "In office";
+        } else {
+            total = "No logout";
+        }
+        r.addView(label(span, 14, text, false), new LinearLayout.LayoutParams(0, -2, 1));
+        r.addView(label(total, 14, color, true));
+        r.setOnClickListener(v -> entryMenu(e));
+        return r;
+    }
+
+    /** Start time, then shift length. A new week starts from last week's plan. */
+    private void editShift(long ws) {
+        Plans.Plan current = Plans.get(this, ws);
+        Plans.Plan base = current != null ? current : Plans.latestBefore(this, ws);
+        int startMinute = base != null ? base.start : 9 * 60;
+        int hours = base != null ? base.hours : 9;
+        String days = base != null ? base.days : "OOOHHXX";
+        TimePickerDialog clockDialog = new TimePickerDialog(this, (view, hour, minute) -> {
+            String[] labels = {"6 hours", "7 hours", "8 hours", "9 hours", "10 hours", "11 hours", "12 hours"};
+            int[] pick = {hours};
+            new AlertDialog.Builder(this)
+                    .setTitle("How long is the shift?")
+                    .setSingleChoiceItems(labels, hours - 6, (dialog, which) -> pick[0] = which + 6)
+                    .setPositiveButton("Save", (dialog, which) -> {
+                        Plans.Plan p = new Plans.Plan();
+                        p.start = hour * 60 + minute;
+                        p.hours = pick[0];
+                        p.days = days;
+                        Plans.put(this, ws, p);
+                        shownWeek = null;
+                        draw();
+                        toast("Shift saved.");
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        }, startMinute / 60, startMinute % 60, false);
+        clockDialog.setTitle("Shift starts at");
+        clockDialog.show();
     }
 
     private void entryMenu(long[] e) {
@@ -723,15 +957,15 @@ public class MainActivity extends Activity {
 
     private static final String[][] PRIVACY = {
         {"1. Your data stays on your phone",
-         "Office Timer keeps your In and Out times for the last 7 days, your to-do tasks and reminders, and your settings (theme, puppy sound, hourly breaks) in the app's private storage on this phone. There is no account, no sign-in and no server. The developer cannot see your data."},
+         "Office Timer keeps your In and Out times for every week until you delete them, your weekly shift plans, your to-do tasks and reminders, and your settings (theme, puppy sound, hourly breaks) in the app's private storage on this phone. There is no account, no sign-in and no server. The developer cannot see your data."},
         {"2. No internet",
          "The app has no permission to use the internet, so it cannot send your timings, tasks or anything else anywhere. It has no ads and no trackers."},
         {"3. Permissions we ask for",
-         "Notifications: to tell you when 6 hours are complete, for to-do reminders, and for the hourly water and stretch breaks. Alarms: so those reminders arrive on time, even when the app is closed. Start after restart: so your reminders are set again when the phone restarts. The app never asks for your contacts, location, camera, photos or microphone."},
+         "Notifications: to tell you when 6 hours are complete, to ask you to tap in on office days, for to-do reminders, and for the hourly water and stretch breaks. Alarms: so those reminders arrive on time, even when the app is closed. Start after restart: so your reminders are set again when the phone restarts. The app never asks for your contacts, location, camera, photos or microphone."},
         {"4. Sounds",
          "The puppy sounds are made by the app on your phone. Nothing is recorded."},
         {"5. You are in control",
-         "Tap any shift under Last 7 days to edit or delete it, or tap Clear to remove all past shifts. Delete a task with its ✕ button. Uninstalling the app, or clearing its storage in Android settings, removes everything. If Android backup is on for your phone, Android may keep a copy in your own Google account backup."},
+         "Open the Week tab and tap any shift to edit or delete it, or tap Clear all history to remove every past shift. Delete a task with its ✕ button. Uninstalling the app, or clearing its storage in Android settings, removes everything. If Android backup is on for your phone, Android may keep a copy in your own Google account backup."},
         {"6. Changes",
          "If a future version changes how your data is handled, this page will be updated in that version."}};
 

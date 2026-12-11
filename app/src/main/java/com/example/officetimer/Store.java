@@ -30,23 +30,16 @@ class Store {
 
     /** Each entry is {in, out}; out is 0 when logout was not recorded. */
     static List<long[]> history(Context c) {
-        Calendar cut = Calendar.getInstance();
-        cut.add(Calendar.DAY_OF_MONTH, -6);
-        cut.set(Calendar.HOUR_OF_DAY, 0);
-        cut.set(Calendar.MINUTE, 0);
-        cut.set(Calendar.SECOND, 0);
-        cut.set(Calendar.MILLISECOND, 0);
         List<long[]> list = new ArrayList<>();
         for (String row : prefs(c).getString("history", "").split(";")) {
             if (row.isEmpty()) continue;
             String[] p = row.split(",");
-            long in = Long.parseLong(p[0]);
-            if (in >= cut.getTimeInMillis()) list.add(new long[]{in, Long.parseLong(p[1])});
+            list.add(new long[]{Long.parseLong(p[0]), Long.parseLong(p[1])});
         }
         return list;
     }
 
-    /** One entry per shift, newest first. Older than 7 days is dropped. */
+    /** One entry per shift, newest first. Every week is kept until you delete it. */
     static void record(Context c, long in, long out) {
         List<long[]> list = history(c);
         // In times less than 6 hours apart are a correction of the same shift.
@@ -116,7 +109,7 @@ class Store {
         AlarmManager am = c.getSystemService(AlarmManager.class);
         am.cancel(breakAlarm(c));
         long in = inTime(c);
-        if (in == 0 || !prefs(c).getBoolean("breaks", true)) return;
+        if (in == 0 || !prefs(c).getBoolean("breaks", true) || !Plans.breaksAllowed(c, in)) return;
         int k = Math.max(after + 1, nextBreak(in, System.currentTimeMillis()));
         if (k == 6) k = 7;
         long when = in + k * HOUR;

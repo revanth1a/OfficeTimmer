@@ -16,6 +16,7 @@ public class BreakReceiver extends BroadcastReceiver {
         int k = intent.getIntExtra("k", 0);
         // Ignore a leftover alarm from a shift that has ended or changed.
         if (in == 0 || in != intent.getLongExtra("in", 0) || k < 1) return;
+        if (!Plans.breaksAllowed(c, in)) return; // work-from-home day
 
         boolean water = k % 2 == 1;
         NotificationManager nm = c.getSystemService(NotificationManager.class);

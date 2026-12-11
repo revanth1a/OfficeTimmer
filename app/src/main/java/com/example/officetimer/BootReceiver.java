@@ -10,5 +10,6 @@ public class BootReceiver extends BroadcastReceiver {
     public void onReceive(Context c, Intent intent) {
         Store.schedule(c);
         Todos.scheduleAll(c);
+        Plans.scheduleNext(c);
     }
 }

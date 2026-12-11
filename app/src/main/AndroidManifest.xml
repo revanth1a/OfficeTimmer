@@ -19,6 +19,8 @@
         <receiver android:name=".AlarmReceiver" android:exported="false" />
         <receiver android:name=".TodoReceiver" android:exported="false" />
         <receiver android:name=".BreakReceiver" android:exported="false" />
+        <receiver android:name=".ShiftReceiver" android:exported="false" />
+        <receiver android:name=".ShiftActionReceiver" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
         </receiver>

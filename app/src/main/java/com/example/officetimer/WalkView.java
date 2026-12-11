@@ -15,8 +15,14 @@ class WalkView extends View {
     private float progress;
     private boolean working, done;
     private int text, mute, backdrop = 0xFF192234;
+    private String homeNote;
 
     WalkView(Context c) { super(c); }
+
+    /** Shown instead of the default message when you are not in the office (work from home, day off). */
+    void homeNote(String note) {
+        homeNote = note;
+    }
 
     void backdrop(int color) {
         backdrop = color;
@@ -36,7 +42,7 @@ class WalkView extends View {
     }
 
     private String message() {
-        if (!working) return "Relaxing at home \uD83C\uDFE1";
+        if (!working) return homeNote != null ? homeNote : "Relaxing at home \uD83C\uDFE1";
         if (done) return "Home time! You did it 🎉";
         if (progress < 0.25f) return "Day started, off we go";
         if (progress < 0.5f) return "Good going";
