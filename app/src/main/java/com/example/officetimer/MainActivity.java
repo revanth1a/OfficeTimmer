@@ -186,6 +186,7 @@ public class MainActivity extends Activity {
         todoPage.setLayoutTransition(new LayoutTransition());
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
         scroll.setBackgroundColor(bg);
         scroll.addView(page);
         setContentView(scroll);
