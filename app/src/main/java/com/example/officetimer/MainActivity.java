@@ -101,7 +101,7 @@ public class MainActivity extends Activity {
         tabs.setBackground(round(22, card));
         tabs.setPadding(dp(4), dp(4), dp(4), dp(4));
         timerTab = tab(tabs, "Timer", 0);
-        weekTab = tab(tabs, "Week", 1);
+        weekTab = tab(tabs, "Shifts", 1);
         todoTab = tab(tabs, "To-do", 2);
         add(page, tabs, -2, 16);
         timerPage = column();
@@ -965,7 +965,7 @@ public class MainActivity extends Activity {
         {"4. Sounds",
          "The puppy sounds are made by the app on your phone. Nothing is recorded."},
         {"5. You are in control",
-         "Open the Week tab and tap any shift to edit or delete it, or tap Clear all history to remove every past shift. Delete a task with its ✕ button. Uninstalling the app, or clearing its storage in Android settings, removes everything. If Android backup is on for your phone, Android may keep a copy in your own Google account backup."},
+         "Open the Shifts tab and tap any shift to edit or delete it, or tap Clear all history to remove every past shift. Delete a task with its ✕ button. Uninstalling the app, or clearing its storage in Android settings, removes everything. If Android backup is on for your phone, Android may keep a copy in your own Google account backup."},
         {"6. Changes",
          "If a future version changes how your data is handled, this page will be updated in that version."}};
 
