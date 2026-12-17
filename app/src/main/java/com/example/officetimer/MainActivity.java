@@ -214,16 +214,19 @@ public class MainActivity extends Activity {
 
     /** Tapping a break notification opens the matching water or stretch scene. */
     private void handleIntent(Intent intent) {
+        if (intent.getBooleanExtra("wake", false)) {
+            intent.removeExtra("wake");
+            if (Build.VERSION.SDK_INT >= 27) { // show over the lock screen and turn the screen on
+                setShowWhenLocked(true);
+                setTurnScreenOn(true);
+            }
+        }
         int k = intent.getIntExtra("break_k", 0);
         if (k <= 0) return;
         long in = intent.getLongExtra("in", 0);
         intent.removeExtra("break_k");
         if (in != 0 && in == Store.inTime(this)) {
             markBreak(in, k);
-            if (Build.VERSION.SDK_INT >= 27) { // let the scene show over the lock screen
-                setShowWhenLocked(true);
-                setTurnScreenOn(true);
-            }
             showBreak(k);
         }
     }
@@ -962,7 +965,7 @@ public class MainActivity extends Activity {
         {"2. No internet",
          "The app has no permission to use the internet, so it cannot send your timings, tasks or anything else anywhere. It has no ads and no trackers."},
         {"3. Permissions we ask for",
-         "Notifications: to tell you when 6 hours are complete, to ask you to tap in on office days, for to-do reminders, and for the stretch and water breaks every 45 minutes on office days. Alarms: so those reminders arrive on time, even when the app is closed. Clock app alarm: when you ask for a to-do reminder, the app can add an alarm in your phone's Clock app, and it only does this when you set that reminder. Lock screen: break reminders may light up your screen while the phone is locked. Start after restart: so your reminders are set again when the phone restarts. The app never asks for your contacts, location, camera, photos or microphone. Your shift plan, office and work-from-home days, and the tap-in reminders are all worked out on your phone from what you enter. The app does not detect where you are."},
+         "Notifications: to tell you when 6 hours are complete, to ask you to tap in on office days, for to-do reminders, for the stretch and water breaks every 45 minutes on office days, and for a friendly nudge every 15 minutes if you stay after your 6 hours until you log out. Alarms: so those reminders arrive on time, even when the app is closed. Clock app alarm: when you ask for a to-do reminder, the app can add an alarm in your phone's Clock app, and it only does this when you set that reminder. Lock screen and wake: reminders may turn your screen on for a few seconds and show over the lock screen. Start after restart: so your reminders are set again when the phone restarts. The app never asks for your contacts, location, camera, photos or microphone. Your shift plan, office and work-from-home days, and the tap-in reminders are all worked out on your phone from what you enter. The app does not detect where you are."},
         {"4. Sounds",
          "The puppy sounds are made by the app on your phone. Nothing is recorded."},
         {"5. You are in control",

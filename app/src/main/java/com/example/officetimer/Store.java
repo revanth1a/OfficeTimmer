@@ -92,6 +92,8 @@ class Store {
         AlarmManager am = c.getSystemService(AlarmManager.class);
         am.cancel(alarm(c));
         am.cancel(breakAlarm(c));
+        am.cancel(OvertimeReceiver.alarm(c));
+        c.getSystemService(android.app.NotificationManager.class).cancel(4000);
     }
 
     static PendingIntent breakAlarm(Context c) {
@@ -147,6 +149,7 @@ class Store {
         AlarmManager am = c.getSystemService(AlarmManager.class);
         am.cancel(alarm(c));
         scheduleBreak(c, 0);
+        OvertimeReceiver.schedule(c, 1);
         long in = inTime(c);
         long end = in + SIX_HOURS;
         if (in == 0 || end <= System.currentTimeMillis()) return;

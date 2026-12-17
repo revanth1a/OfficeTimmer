@@ -13,7 +13,12 @@ public class ShiftActionReceiver extends BroadcastReceiver {
     public void onReceive(Context c, Intent intent) {
         c.getSystemService(NotificationManager.class).cancel(3000);
         c.getSystemService(AlarmManager.class).cancel(Plans.followUpAlarm(c));
-        if ("tapin".equals(intent.getAction())) {
+        if ("logout".equals(intent.getAction())) {
+            c.getSystemService(NotificationManager.class).cancel(1);
+            c.getSystemService(NotificationManager.class).cancel(4000);
+            Store.logout(c);
+            Toast.makeText(c, "Logged out. Have a good evening!", Toast.LENGTH_LONG).show();
+        } else if ("tapin".equals(intent.getAction())) {
             if (Store.inTime(c) == 0) {
                 Store.start(c, System.currentTimeMillis());
                 Toast.makeText(c, "Tapped in. Your 6 hours have started.", Toast.LENGTH_LONG).show();

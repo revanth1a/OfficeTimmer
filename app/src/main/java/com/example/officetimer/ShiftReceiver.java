@@ -21,24 +21,12 @@ public class ShiftReceiver extends BroadcastReceiver {
         if (Store.prefs(c).getBoolean("skip_" + day, false)) return;
         if (Plans.dayType(c, at) != 'O' || tappedIn(c, at)) return;
 
-        NotificationManager nm = c.getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel(
-                "shift", "Tap-in reminders", NotificationManager.IMPORTANCE_HIGH));
-        PendingIntent open = PendingIntent.getActivity(c, 20, new Intent(c, MainActivity.class),
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification.Action tapIn = new Notification.Action.Builder(
-                Icon.createWithResource(c, R.drawable.ic_stat), "Tap in now", action(c, 21, "tapin", day)).build();
-        Notification.Action skip = new Notification.Action.Builder(
-                Icon.createWithResource(c, R.drawable.ic_stat), "Skip today", action(c, 22, "skip", day)).build();
-        nm.notify(3000, new Notification.Builder(c, "shift")
-                .setSmallIcon(R.drawable.ic_stat)
-                .setContentTitle(kind == 0 ? "Your shift starts now" : "Haven't tapped in yet?")
-                .setContentText("It is an office day. Tap in when you reach the office.")
-                .setContentIntent(open)
-                .setAutoCancel(true)
-                .addAction(tapIn)
-                .addAction(skip)
-                .build());
+        Notify.show(c, "shift2", "Tap-in reminders", 3000, kind == 0 ? "\uD83C\uDFE2" : "\uD83D\uDC40", Notify.BLUE,
+                kind == 0 ? "Your shift starts now \uD83C\uDFE2" : "Haven't tapped in yet? \uD83D\uDC40",
+                "It is an office day. Tap in when you reach the office so your 6 hours start counting.",
+                Notify.open(c, 20, null),
+                Notify.action(c, "Tap in now", action(c, 21, "tapin", day)),
+                Notify.action(c, "Skip today", action(c, 22, "skip", day)));
         if (kind == 0) Plans.scheduleFollowUp(c, at + 30 * 60 * 1000L, at, day);
     }
 

@@ -19,24 +19,18 @@ public class BreakReceiver extends BroadcastReceiver {
         if (!Plans.breaksAllowed(c, in)) return; // work-from-home day
 
         boolean water = k % 2 == 0; // 1st is stretch, 2nd is water, and so on
-        NotificationManager nm = c.getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel(
-                "breaks", "Water and stretch breaks", NotificationManager.IMPORTANCE_HIGH));
-        PendingIntent open = PendingIntent.getActivity(c, 100 + k,
-                new Intent(c, MainActivity.class).putExtra("break_k", k).putExtra("in", in),
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         long mins = k * 45L;
         String span = ((mins >= 60 ? mins / 60 + "h " : "") + (mins % 60 != 0 ? mins % 60 + "m" : "")).trim();
-        String since = "It has been " + span + " since you logged in. ";
-        nm.notify(2000 + k, new Notification.Builder(c, "breaks")
-                .setSmallIcon(R.drawable.ic_stat)
-                .setContentTitle(water ? "Water break 💧" : "Stretch break 🧘")
-                .setContentText(since + (water ? "Drink a glass of water." : "Stand up and stretch your body."))
-                .setCategory(Notification.CATEGORY_ALARM)
-                .setFullScreenIntent(open, true)
-                .setContentIntent(open)
-                .setAutoCancel(true)
-                .build());
+        String since = "You have been in the office for " + span + ". ";
+        PendingIntent open = Notify.open(c, 100 + k,
+                new Intent().putExtra("break_k", k).putExtra("in", in));
+        if (water) {
+            Notify.show(c, "breaks2", "Water and stretch breaks", 2000 + k, "\uD83D\uDCA7", Notify.SKY,
+                    "Time for a sip of water \uD83D\uDCA7", since + "Drink a glass of water and stay fresh.", open);
+        } else {
+            Notify.show(c, "breaks2", "Water and stretch breaks", 2000 + k, "\uD83E\uDDD8", Notify.PURPLE,
+                    "Stretch break \uD83E\uDDD8", since + "Stand up, roll your shoulders and stretch your body.", open);
+        }
         Store.scheduleBreak(c, k);
     }
 }
