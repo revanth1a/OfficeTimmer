@@ -51,21 +51,6 @@ class PuppyView extends View {
         p.setColor(color);
     }
 
-    /** Soft white fluff: circles given as x, y, radius in dp, drawn with a pale rim. */
-    private void puffs(Canvas c, float d, float... v) {
-        fill(0xFFC3CDE0);
-        for (int i = 0; i + 2 < v.length; i += 3) c.drawCircle(v[i] * d, v[i + 1] * d, (v[i + 2] + 1.7f) * d, p);
-        fill(0xFFFFFFFF);
-        for (int i = 0; i + 2 < v.length; i += 3) c.drawCircle(v[i] * d, v[i + 1] * d, v[i + 2] * d, p);
-    }
-
-    private void ovalRim(Canvas c, float d, float l, float t, float r, float b) {
-        fill(0xFFC3CDE0);
-        c.drawOval((l - 1.7f) * d, (t - 1.7f) * d, (r + 1.7f) * d, (b + 1.7f) * d, p);
-        fill(0xFFFFFFFF);
-        c.drawOval(l * d, t * d, r * d, b * d, p);
-    }
-
     private void heart(Canvas c, float x, float y, float s) {
         path.reset();
         path.moveTo(x, y + s);
@@ -109,104 +94,138 @@ class PuppyView extends View {
         c.rotate(turn, 0, -40 * d);
         c.rotate(lean);
 
-        int pink = 0xFFFF8FA3, ink = 0xFF2B2B3A, bowColor = 0xFFFF6B9A;
+        int gold = 0xFFE8B36A, light = 0xFFF8DDA8, cream = 0xFFFCEACB, deep = 0xFFC98A42;
+        int ink = 0xFF2A1C18, tongue = 0xFFFF8FA0;
         float idleTilt = busy ? 0 : (float) Math.sin(t * 1.3) * 3f;
         float breathe = busy ? 0 : (float) Math.sin(t * 2.2) * 0.9f;
         float reach = bow * 10;
 
-        // Fluffy tail
+        // Feathered tail
         c.save();
-        c.translate(22 * d, (-14 - bow * 12) * d);
-        c.rotate((float) Math.sin(t * (busy ? 22 : 8)) * 26 - 15);
-        puffs(c, d, 9, -5, 8, 14, -15, 7.5f, 16, -24, 6);
+        c.translate(24 * d, (-10 - bow * 10) * d);
+        c.rotate((float) Math.sin(t * (busy ? 22 : 7)) * 24 - 10);
+        path.reset();
+        path.moveTo(0, 0);
+        path.quadTo(18 * d, -2 * d, 27 * d, -19 * d);
+        stroke(deep, 11 * d);
+        c.drawPath(path, p);
+        stroke(gold, 7.5f * d);
+        c.drawPath(path, p);
+        fill(light);
+        c.drawOval(21 * d, -26 * d, 32 * d, -12 * d, p);
         c.restore();
 
-        // Body
-        puffs(c, d, -15, -17, 19, 15, -17, 19, 0, -26 + bow * 8 - breathe, 21);
+        // Haunches and hind paws
+        fill(deep);
+        c.drawOval(-35 * d, -31 * d, -8 * d, 1 * d, p);
+        c.drawOval(8 * d, -31 * d, 35 * d, 1 * d, p);
+        fill(gold);
+        c.drawOval(-34 * d, -32 * d, -9 * d, -1 * d, p);
+        c.drawOval(9 * d, -32 * d, 34 * d, -1 * d, p);
+        fill(cream);
+        c.drawOval(-31 * d, -8 * d, -14 * d, 1.5f * d, p);
+        c.drawOval(14 * d, -8 * d, 31 * d, 1.5f * d, p);
 
-        // Front paws
-        ovalRim(c, d, -18 - reach, -12, -4 - reach, 1);
-        ovalRim(c, d, 4 + reach, -12, 18 + reach, 1);
-        stroke(0xFFC3CDE0, 1.2f * d);
-        c.drawLine((-11 - reach) * d, -8 * d, (-11 - reach) * d, -3 * d, p);
-        c.drawLine((11 + reach) * d, -8 * d, (11 + reach) * d, -3 * d, p);
+        // Body and chest
+        fill(gold);
+        c.drawOval(-23 * d, (-60 + bow * 10) * d - breathe, 23 * d, -4 * d, p);
+        fill(cream);
+        c.drawOval(-14 * d, (-56 + bow * 8) * d - breathe, 14 * d, -9 * d, p);
+        fill(light);
+        c.drawOval(-8 * d, (-50 + bow * 8) * d, 8 * d, -14 * d, p);
+
+        // Front legs and paws
+        fill(gold);
+        c.drawOval((-19 - reach) * d, -40 * d, (-6 - reach) * d, -2 * d, p);
+        c.drawOval((6 + reach) * d, -40 * d, (19 + reach) * d, -2 * d, p);
+        fill(light);
+        c.drawOval((-16 - reach) * d, -36 * d, (-9 - reach) * d, -6 * d, p);
+        c.drawOval((9 + reach) * d, -36 * d, (16 + reach) * d, -6 * d, p);
+        fill(cream);
+        c.drawOval((-22 - reach) * d, -11 * d, (-3 - reach) * d, 1.5f * d, p);
+        c.drawOval((3 + reach) * d, -11 * d, (22 + reach) * d, 1.5f * d, p);
+        stroke(deep, 1.2f * d);
+        for (int i = -1; i <= 1; i++) {
+            c.drawLine((-12.5f - reach + i * 4) * d, -6 * d, (-12.5f - reach + i * 4) * d, -1 * d, p);
+            c.drawLine((12.5f + reach + i * 4) * d, -6 * d, (12.5f + reach + i * 4) * d, -1 * d, p);
+        }
 
         // Head
         c.translate(0, bow * 24 * d);
-        c.rotate(idleTilt + lean * 0.4f, 0, -40 * d);
-        float flap = jump * 0.15f + (float) Math.sin(t * 3) * (busy ? 5 : 2);
-        for (int side = -1; side <= 1; side += 2) {
+        c.rotate(idleTilt + lean * 0.4f, 0, -46 * d);
+        float flap = jump * 0.15f + (float) Math.sin(t * 3) * (busy ? 5 : 1.5f);
+        for (int side = -1; side <= 1; side += 2) { // long floppy ears
             c.save();
-            c.translate(side * 33 * d, -74 * d);
-            c.rotate(side * (-22 - flap));
-            ovalRim(c, d, -9, -6, 9, 27);
-            fill(0xFFFFC7D1);
-            c.drawOval(-5 * d, -1 * d, 5 * d, 20 * d, p);
+            c.translate(side * 26 * d, -88 * d);
+            c.rotate(side * (-8 - flap));
+            fill(deep);
+            c.drawOval(-10 * d, -6 * d, 10 * d, 38 * d, p);
+            fill(0xFFD99B52);
+            c.drawOval(-7 * d, -3 * d, 7 * d, 32 * d, p);
+            stroke(0x44FFFFFF, 1.5f * d);
+            c.drawLine(-2 * d, 2 * d, -3 * d, 24 * d, p);
+            c.drawLine(2 * d, 4 * d, 3 * d, 22 * d, p);
             c.restore();
         }
-        puffs(c, d, -14, -63, 22, 14, -63, 22, 0, -69, 24, -25, -54, 10, 25, -54, 10,
-                0, -90, 7, -8, -88, 6, 8, -88, 6);
-
-        fill(0x44FF7A90); // cheeks
-        c.drawOval(-27 * d, -59 * d, -15 * d, -51 * d, p);
-        c.drawOval(15 * d, -59 * d, 27 * d, -51 * d, p);
+        fill(gold);
+        c.drawOval(-28 * d, -100 * d, 28 * d, -48 * d, p);
+        fill(0x33FFFFFF); // soft light on the forehead
+        c.drawOval(-15 * d, -98 * d, 9 * d, -84 * d, p);
+        fill(gold); // cheek fur tufts
+        for (int side = -1; side <= 1; side += 2) {
+            path.reset();
+            path.moveTo(side * 26 * d, -66 * d);
+            path.lineTo(side * 34 * d, -57 * d);
+            path.lineTo(side * 27 * d, -58 * d);
+            path.lineTo(side * 31 * d, -50 * d);
+            path.lineTo(side * 22 * d, -53 * d);
+            path.close();
+            c.drawPath(path, p);
+        }
+        fill(light); // muzzle
+        c.drawOval(-16 * d, -74 * d, 16 * d, -43 * d, p);
 
         if (busy || now % 3500 < 150) { // happy or blinking eyes
             stroke(ink, 2.6f * d);
             for (int side = -1; side <= 1; side += 2) {
-                float x = side * 12 * d;
+                float x = side * 13 * d;
                 path.reset();
-                path.moveTo(x - 5 * d, -62 * d);
-                path.quadTo(x, -70 * d, x + 5 * d, -62 * d);
+                path.moveTo(x - 5.5f * d, -77 * d);
+                path.quadTo(x, -86 * d, x + 5.5f * d, -77 * d);
                 c.drawPath(path, p);
             }
         } else {
             for (int side = -1; side <= 1; side += 2) {
-                float x = side * 12 * d;
-                fill(ink);
-                c.drawCircle(x, -64 * d, 4.6f * d, p);
+                float x = side * 13 * d;
+                fill(0x66FFF3D0); // lighter brow patch
+                c.drawOval(x - 5.5f * d, -93 * d, x + 5.5f * d, -87 * d, p);
+                fill(0xFF35201A);
+                c.drawOval(x - 5 * d, -85 * d, x + 5 * d, -72 * d, p);
                 fill(0xFFFFFFFF);
-                c.drawCircle(x + 1.5f * d, -65.8f * d, 1.7f * d, p);
-                c.drawCircle(x - 1.5f * d, -62 * d, 0.8f * d, p);
+                c.drawCircle(x + 1.6f * d, -80.5f * d, 2.1f * d, p);
+                c.drawCircle(x - 1.8f * d, -75 * d, 1 * d, p);
             }
         }
 
-        // Nose, mouth and tongue
-        float pant = busy ? 6 * d : 2 * d + (float) Math.abs(Math.sin(t * 4)) * 3 * d;
-        fill(pink);
-        c.drawOval(-4 * d, -48 * d, 4 * d, -43 * d + pant, p);
-        stroke(ink, 1.8f * d);
-        c.drawLine(0, -53 * d, 0, -49 * d, p);
+        // Nose, open smile and tongue
+        float pant = busy ? 6 * d : 1.5f * d + (float) Math.abs(Math.sin(t * 4)) * 3 * d;
+        fill(0xFF6B2D2D);
+        c.drawOval(-7 * d, -58 * d, 7 * d, -48 * d + pant * 0.5f, p);
+        fill(tongue);
+        c.drawOval(-4.8f * d, -54 * d, 4.8f * d, -45 * d + pant, p);
+        stroke(0xFFE0657C, 1.1f * d);
+        c.drawLine(0, -53 * d, 0, -46 * d + pant, p);
+        stroke(ink, 1.9f * d);
+        c.drawLine(0, -63 * d, 0, -58 * d, p);
         path.reset();
-        path.moveTo(-7 * d, -49 * d);
-        path.quadTo(-3.5f * d, -43 * d, 0, -48 * d);
-        path.quadTo(3.5f * d, -43 * d, 7 * d, -49 * d);
+        path.moveTo(-12 * d, -60 * d);
+        path.quadTo(-7 * d, -50 * d, 0, -58 * d);
+        path.quadTo(7 * d, -50 * d, 12 * d, -60 * d);
         c.drawPath(path, p);
         fill(ink);
-        c.drawOval(-5.5f * d, -59 * d, 5.5f * d, -52 * d, p);
-        fill(0x77FFFFFF);
-        c.drawOval(-3 * d, -58 * d, 0.5f * d, -55.5f * d, p);
-
-        // Bow
-        c.save();
-        c.translate(19 * d, -92 * d);
-        c.rotate(18);
-        fill(bowColor);
-        path.reset();
-        path.moveTo(0, 0);
-        path.lineTo(-10 * d, -6.5f * d);
-        path.lineTo(-10 * d, 6.5f * d);
-        path.close();
-        c.drawPath(path, p);
-        path.reset();
-        path.moveTo(0, 0);
-        path.lineTo(10 * d, -6.5f * d);
-        path.lineTo(10 * d, 6.5f * d);
-        path.close();
-        c.drawPath(path, p);
-        fill(0xFFE0457A);
-        c.drawCircle(0, 0, 3.2f * d, p);
-        c.restore();
+        c.drawOval(-7 * d, -71 * d, 7 * d, -62 * d, p);
+        fill(0x88FFFFFF);
+        c.drawOval(-4 * d, -70 * d, 0.5f * d, -67 * d, p);
         c.restore();
 
         if (busy) {
